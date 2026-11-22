@@ -36,6 +36,7 @@
       </div>
       <footer class="panel-foot">
         <p id="panel-error" class="error" role="alert" hidden></p>
+        <p id="go-hint" class="go-hint" hidden></p>
         <button id="go" class="primary" disabled>Find the fair middle</button>
       </footer>
     </section>
@@ -48,8 +49,11 @@
 
     <!-- Animation HUD -->
     <div id="hud" class="hud" hidden>
-      <div class="clock"><span id="hud-time">0</span><small>min</small></div>
-      <div class="hud-count"><span id="hud-nodes">0</span> road nodes settled by Dijkstra</div>
+      <div class="hud-main">
+        <div class="clock"><span id="hud-time">0</span><small>min</small></div>
+        <div class="hud-count"><b id="hud-nodes">0</b> road nodes<br />settled by Dijkstra</div>
+      </div>
+      <ul class="hud-legend" id="hud-legend" aria-label="Who is which color"></ul>
     </div>
 
     <!-- Playback controls -->
@@ -78,10 +82,12 @@
         <h2 id="r-name">—</h2>
         <p class="r-summary" id="r-summary"></p>
       </div>
-      <ul class="trips" id="r-trips"></ul>
-      <div class="seg small" id="r-mode-seg" role="radiogroup" aria-label="Fairness mode"></div>
-      <p class="mode-blurb" id="r-mode-blurb"></p>
-      <div id="r-alts" class="alts"></div>
+      <div class="result-body" id="r-body">
+        <ul class="trips" id="r-trips"></ul>
+        <div class="seg small" id="r-mode-seg" role="radiogroup" aria-label="Fairness mode"></div>
+        <p class="mode-blurb" id="r-mode-blurb"></p>
+        <div id="r-alts" class="alts"></div>
+      </div>
       <div class="result-actions">
         <button id="r-share" class="primary">Share result</button>
         <a id="r-maps" class="ghost" target="_blank" rel="noopener">Open in Maps</a>

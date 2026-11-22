@@ -94,6 +94,12 @@ const panel = new Panel({
   onRun: () => void start(),
   onMode: setMode,
   onDemo: loadDemo,
+  onPlaced(id, how) {
+    const f = panel.friends.find((x) => x.id === id);
+    if (how === 'gps' && f?.lat !== undefined) void labelPin(id, f.lat, f.lon!);
+    friendsChanged();
+    frameFriends();
+  },
 });
 const card = new ResultCard({
   onMode: setMode,
@@ -132,6 +138,22 @@ function setPicking(id: number | null): void {
   panel.render();
 }
 $('pin-cancel').onclick = () => setPicking(null);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && panel.pickingId !== null) setPicking(null);
+});
+
+/**
+ * After a search or GPS placement, frame everyone placed so far: the new pin may be
+ * off screen (or under the sheet), and seeing the group take shape is reassuring.
+ * Not after a map tap or drag: the user is already looking right at that spot.
+ */
+function frameFriends(): void {
+  const pts = panel.located();
+  if (!pts.length) return;
+  const b = new maplibregl.LngLatBounds([pts[0].lon!, pts[0].lat!], [pts[0].lon!, pts[0].lat!]);
+  pts.forEach((p) => b.extend([p.lon!, p.lat!]));
+  map.fitBounds(b, { padding: cameraPadding(true), maxZoom: 13.5, duration: reducedMotion ? 0 : 800 });
+}
 map.on('click', (e) => {
   if (panel.pickingId === null) return;
   const id = panel.pickingId;
@@ -388,13 +410,29 @@ function showCard(): void {
 
 // ---------------------------------------------------------------- animation
 
-/** Keeps the framed area clear of whichever UI is on screen: the friends panel while loading, the result card after. */
+/**
+ * Keeps the framed area clear of whichever UI is on screen: the friends panel while
+ * editing/loading; otherwise the HUD on top and the result card on the side or bottom.
+ * On phones the playback pill floats just above the result sheet, so clear it too
+ * (it's ~52px tall, 12px above the sheet), or a home pin can end up underneath it.
+ */
 function cameraPadding(panelOpen = false) {
   const h = window.innerHeight;
-  if (isDesktop()) return panelOpen ? { top: 80, bottom: 80, left: 440, right: 80 } : { top: 110, bottom: 90, left: 80, right: 420 };
+  if (isDesktop()) return panelOpen ? { top: 80, bottom: 80, left: 440, right: 80 } : { top: 120, bottom: 90, left: 80, right: 420 };
   return panelOpen
     ? { top: 60, bottom: Math.min(0.72 * h, 640) + 20, left: 30, right: 30 }
-    : { top: 110, bottom: Math.min(0.46 * h, 420) + 30, left: 30, right: 30 };
+    : { top: 140, bottom: Math.min(0.46 * h, 420) + 84, left: 30, right: 30 };
+}
+
+/** Who is which color, for the HUD. The pins only carry initials. */
+function renderLegend(people: Run['people']): void {
+  $('hud-legend').replaceChildren(...people.map((p) => {
+    const li = document.createElement('li');
+    li.style.color = p.color;
+    li.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="nm"></span>';
+    (li.lastElementChild as HTMLElement).textContent = p.name;
+    return li;
+  }));
 }
 
 /** Large enough to draw every route in full. */
@@ -418,6 +456,7 @@ map.on('movestart', (e) => { if ((e as { originalEvent?: Event }).originalEvent)
 function play(): void {
   if (!run) return;
   const r = run;
+  renderLegend(r.people);
   setPhase('show');
   venueLights.reset();
   winner.hide();

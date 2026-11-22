@@ -5,6 +5,10 @@ import { GEOCODE_VIEWBOX } from '../config.ts';
 
 export interface Place { label: string; detail: string; lat: number; lon: number }
 
+const [VB_W, VB_N, VB_E, VB_S] = GEOCODE_VIEWBOX.split(',').map(Number);
+/** Same area address search is limited to, so every way of placing a friend agrees. */
+export const inSearchArea = (lat: number, lon: number) => lat >= VB_S && lat <= VB_N && lon >= VB_W && lon <= VB_E;
+
 const BASE = 'https://nominatim.openstreetmap.org';
 let last = 0;
 let chain: Promise<unknown> = Promise.resolve();

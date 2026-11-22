@@ -23,6 +23,11 @@ button { cursor: pointer; }
 a { color: inherit; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* One visible focus ring for keyboard users everywhere (mouse clicks don't trigger it). */
+:focus-visible { outline: 2px solid #a5f3fc; outline-offset: 2px; }
+.panel-body, .result-body { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.16) transparent; }
+.panel-body::-webkit-scrollbar, .result-body::-webkit-scrollbar { width: 6px; }
+.panel-body::-webkit-scrollbar-thumb, .result-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 6px; }
 
 /* ---------- Sheets: bottom sheet on mobile, floating card on desktop ---------- */
 .sheet {
@@ -82,9 +87,15 @@ a { color: inherit; }
 .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn.on { background: var(--accent); color: #000; }
 .icon-btn.plain { border: 0; background: none; width: 30px; height: 30px; color: var(--muted); }
-.friend-status { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; min-height: 1em; }
+.friend-status { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; min-height: 1em; margin: 0 2px; }
 .friend-status.ok::before { content: '✓'; color: #7ee2a8; }
 .friend-status.bad { color: var(--danger); }
+.friend-status .locate {
+  display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 2px 0;
+  color: var(--text); font-size: 13px; font-weight: 500;
+}
+.friend-status .locate svg { width: 16px; height: 16px; fill: none; stroke: var(--c, currentColor); stroke-width: 2; stroke-linecap: round; }
+.friend-status .locate:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .results { list-style: none; margin: 0; padding: 4px; background: rgba(0,0,0,.4); border: 1px solid var(--line); border-radius: 10px; }
 .results li button { width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; display: grid; gap: 1px; }
 .results li button:hover, .results li button:focus { background: rgba(255,255,255,.08); outline: none; }
@@ -110,7 +121,12 @@ button.primary {
   background: linear-gradient(100deg, #22d3ee, #a78bfa 50%, #f472b6);
   box-shadow: 0 8px 30px rgba(167, 139, 250, .3);
 }
-button.primary:disabled { opacity: .35; box-shadow: none; cursor: default; }
+/* Disabled = a readable "here's what's missing" state, not a muddy half-transparent gradient. */
+button.primary:disabled {
+  background: rgba(255,255,255,.06); color: var(--muted); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line); cursor: default;
+}
+.go-hint { font-size: 13px; color: #fcd34d; margin: 8px 2px 0; line-height: 1.4; }
 .error { color: var(--danger); font-size: 14px; margin: 10px 2px 0; line-height: 1.4; }
 .error button { margin-left: 4px; }
 .fine { font-size: 11px; color: #6b7086; margin: 12px 2px 0; line-height: 1.4; }
@@ -126,13 +142,25 @@ button.primary:disabled { opacity: .35; box-shadow: none; cursor: default; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Frosted card: the waves are bright and additive, so bare text over them becomes unreadable. */
 .hud {
   position: fixed; z-index: 4; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  text-align: center; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.8);
+  pointer-events: none; display: grid; gap: 8px; justify-items: center;
+  padding: 9px 16px 10px; max-width: calc(100vw - 32px);
+  background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow);
 }
-.clock { font-size: 44px; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; line-height: 1; }
-.clock small { font-size: 15px; font-weight: 600; margin-left: 4px; color: var(--muted); letter-spacing: 0; }
-.hud-count { font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.hud-main { display: flex; align-items: center; gap: 12px; }
+.clock { font-size: 32px; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+/* Fixed-width number so the card doesn't twitch as 9 → 10 min. */
+.clock span { display: inline-block; min-width: 2ch; text-align: right; }
+.clock small { font-size: 14px; font-weight: 600; margin-left: 3px; color: var(--muted); letter-spacing: 0; }
+.hud-count { font-size: 11.5px; color: var(--muted); line-height: 1.3; padding-left: 12px; border-left: 1px solid var(--line); }
+.hud-count b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hud-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 12px; }
+.hud-legend li { display: flex; align-items: center; gap: 6px; }
+.hud-legend .dot { width: 8px; height: 8px; box-shadow: 0 0 8px currentColor; }
+.hud-legend .nm { color: var(--text); max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .controls {
   position: fixed; z-index: 6; left: 50%; transform: translateX(-50%);
@@ -159,9 +187,12 @@ body.has-result.result-collapsed .controls { bottom: calc(104px + var(--safe-b))
   background: #f5f7ff; color: #05060a; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: var(--shadow);
 }
 
-/* ---------- Result card ---------- */
-.sheet.result { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+/* ---------- Result card ----------
+   Head and actions stay put; only the middle scrolls. On a phone the sheet is under
+   half the screen, and "Share" (the whole point) used to sit below the fold. */
+.sheet.result { max-height: min(46vh, 420px); overflow: hidden; }
 @media (min-width: 900px) { .sheet.result { max-height: calc(100vh - 40px); } }
+.sheet > .result-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 10px; }
 .sheet.result.collapsed { transform: translateY(calc(100% - 96px - var(--safe-b))); }
 .result-head { padding: 2px 2px 8px; }
 .eyebrow { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: #ffd166; }
@@ -169,18 +200,31 @@ body.has-result.result-collapsed .controls { bottom: calc(104px + var(--safe-b))
 .r-summary { margin: 0; color: var(--muted); font-size: 13px; }
 .r-summary b { color: var(--text); font-weight: 600; }
 .trips { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 8px; }
-.trip { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 10px; align-items: center; font-size: 14px; }
-.trip .bar { grid-column: 2 / 4; height: 4px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.trip { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 4px 10px; align-items: center; font-size: 14px; }
+.trip .who { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip .bar { grid-column: 2 / 5; height: 4px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
 .trip .bar i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform-origin: left; animation: grow .9s cubic-bezier(.2,.8,.2,1) both; }
 .trip .t { font-variant-numeric: tabular-nums; font-weight: 700; }
-.trip a { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.trip .dir {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px 7px 3px 9px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); font-size: 12px; text-decoration: none;
+}
+.trip .dir:hover { color: var(--text); border-color: rgba(255,255,255,.25); }
+.trip .dir svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes grow { from { transform: scaleX(0); } }
 .seg.small button { font-size: 12px; padding: 7px 2px; }
 .alts { margin-top: 6px; display: grid; gap: 4px; }
 .alts p { margin: 0 2px 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.alts button { display: flex; justify-content: space-between; gap: 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; text-align: left; }
-.alts button span:last-child { color: var(--muted); white-space: nowrap; }
-.result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; align-items: stretch; }
+.alts button {
+  display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; align-items: center;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; text-align: left;
+  transition: background .15s, border-color .15s;
+}
+.alts button:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.16); }
+.alts .alt-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alts .alt-delta { grid-row: 1 / 3; grid-column: 2; font-size: 12px; font-weight: 600; color: #fcd34d; font-variant-numeric: tabular-nums; }
+.alts .alt-meta { color: var(--muted); font-size: 12px; }
+.result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); align-items: stretch; }
 .result-actions .primary { margin: 0; padding: 12px; }
 .result-actions .ghost { display: grid; place-items: center; }
 
@@ -229,6 +273,6 @@ body.picking #map canvas { cursor: crosshair; }
 .hud-count { white-space: nowrap; }
 @media (max-width: 899px) {
   .toast.loading { top: 18%; }
-  .hud { top: max(44px, env(safe-area-inset-top)); }
-  .clock { font-size: 36px; }
+  .hud { top: max(44px, env(safe-area-inset-top)); padding: 7px 14px 8px; gap: 6px; }
+  .clock { font-size: 26px; }
 }
