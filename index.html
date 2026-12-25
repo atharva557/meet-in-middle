@@ -28,11 +28,15 @@
           <button id="demo" class="ghost subtle">Try a demo</button>
         </div>
         <fieldset class="modes">
+          <legend>Where to?</legend>
+          <div class="seg four" id="kind-seg" role="radiogroup" aria-label="Kind of place"></div>
+        </fieldset>
+        <fieldset class="modes">
           <legend>What’s fair?</legend>
           <div class="seg" id="mode-seg" role="radiogroup"></div>
           <p class="mode-blurb" id="mode-blurb"></p>
         </fieldset>
-        <p class="fine">Roads &amp; places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Travel times are estimates from road type and speed limits, not live traffic.</p>
+        <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Places are picked by hand, so check opening hours before you go. Travel times are estimates from road type and speed limits, not live traffic.</p>
       </div>
       <footer class="panel-foot">
         <p id="panel-error" class="error" role="alert" hidden></p>
@@ -84,6 +88,8 @@
       </div>
       <div class="result-body" id="r-body">
         <ul class="trips" id="r-trips"></ul>
+        <div class="seg small four" id="r-kind-seg" role="radiogroup" aria-label="Kind of place"></div>
+        <p class="r-note" id="r-note" hidden></p>
         <div class="seg small" id="r-mode-seg" role="radiogroup" aria-label="Fairness mode"></div>
         <p class="mode-blurb" id="r-mode-blurb"></p>
         <div id="r-alts" class="alts"></div>

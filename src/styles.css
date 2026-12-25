@@ -111,8 +111,10 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
 .modes { border: 0; padding: 0; margin: 12px 0 0; }
 .modes legend { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 12px; }
+.seg.four { grid-template-columns: repeat(4, auto); }
 .seg button { border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-size: 13px; color: var(--muted); }
 .seg button[aria-checked=true] { background: var(--accent); color: #05060a; font-weight: 600; }
+.seg button:disabled { opacity: .35; cursor: default; }
 .mode-blurb { font-size: 13px; color: var(--muted); margin: 8px 2px 0; min-height: 2.6em; line-height: 1.35; }
 
 button.primary {
@@ -213,6 +215,8 @@ body.has-result.result-collapsed .controls { bottom: calc(104px + var(--safe-b))
 .trip .dir svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes grow { from { transform: scaleX(0); } }
 .seg.small button { font-size: 12px; padding: 7px 2px; }
+.seg.four + .seg, .r-note + .seg { margin-top: 8px; }
+.r-note { font-size: 13px; color: #fcd34d; margin: 8px 2px 0; line-height: 1.4; }
 .alts { margin-top: 6px; display: grid; gap: 4px; }
 .alts p { margin: 0 2px 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .alts button {

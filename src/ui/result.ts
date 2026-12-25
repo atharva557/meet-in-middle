@@ -1,17 +1,24 @@
 // Result card: winning venue, each friend's drive, fairness toggle, alternatives, share.
+import { CITY } from '../config.ts';
 import type { VenueResult } from '../worker/protocol.ts';
-import { fmtMin, statsOf, type Mode, type Stats } from '../scoring.ts';
-import { renderModeSeg } from './panel.ts';
+import { fmtMin, statsOf, type Mode, type PlaceFilter, type Stats } from '../scoring.ts';
+import { renderFilterSeg, renderModeSeg } from './panel.ts';
 
 export interface ResultView {
   venue: VenueResult;
   friends: { name: string; color: string; lat: number; lon: number }[];
   mode: Mode;
+  filter: PlaceFilter;
+  /** Kinds of place with nothing within everyone's reach. */
+  isEmpty(filter: PlaceFilter): boolean;
+  /** Shown when the kind they asked for had to be widened. */
+  note: string | null;
   alts: { index: number; venue: VenueResult }[];
 }
 
 export interface ResultHooks {
   onMode(mode: Mode): void;
+  onFilter(filter: PlaceFilter): void;
   onAlt(index: number): void;
   onShare(): void;
 }
@@ -25,6 +32,8 @@ const METRIC: Record<Mode, { label: string; of(s: Stats): number }> = {
 };
 /** Same rounding as fmtMin. */
 const wholeMin = (secs: number) => Math.max(1, Math.round(secs / 60));
+/** "Café · Maninagar"; the area tells apart chains with several branches. */
+const describe = (v: VenueResult) => [KIND_LABEL[v.kind], v.area].filter(Boolean).join(' · ');
 const ICON_OUT ='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -43,7 +52,7 @@ export class ResultCard {
 
   show(v: ResultView): void {
     const s = statsOf(v.venue.times);
-    $('r-kind').textContent = `${KIND_LABEL[v.venue.kind]} · meet here`;
+    $('r-kind').textContent = describe(v.venue);
     $('r-name').textContent = v.venue.name;
     const em = (m: Mode, txt: string) => (m === v.mode ? `<b>${txt}</b>` : txt);
     $('r-summary').innerHTML = [
@@ -68,6 +77,9 @@ export class ResultCard {
       return li;
     }));
 
+    renderFilterSeg($('r-kind-seg'), v.filter, (f) => this.hooks.onFilter(f), v.isEmpty);
+    $('r-note').hidden = !v.note;
+    $('r-note').textContent = v.note ?? '';
     renderModeSeg($('r-mode-seg'), $('r-mode-blurb'), v.mode, (m) => this.hooks.onMode(m));
 
     const alts = $('r-alts');
@@ -87,13 +99,16 @@ export class ResultCard {
         b.innerHTML = '<span class="alt-name"></span><span class="alt-delta"></span><span class="alt-meta"></span>';
         b.children[0].textContent = a.venue.name;
         b.children[1].textContent = worse > 0 ? `+${worse} min` : 'same';
-        b.children[2].textContent = `${KIND_LABEL[a.venue.kind]} · ${metric.label} ${fmtMin(val)}`;
+        b.children[2].textContent = `${describe(a.venue)} · ${metric.label} ${fmtMin(val)}`;
         b.setAttribute('aria-label', `Switch to ${a.venue.name}, ${metric.label} ${fmtMin(val)}`);
         b.onclick = () => this.hooks.onAlt(a.index);
         alts.append(b);
       }
     }
-    $<HTMLAnchorElement>('r-maps').href = `https://www.google.com/maps/search/?api=1&query=${v.venue.lat},${v.venue.lon}`;
+    // Search by name where we know the area: that opens the place's own page (hours,
+    // photos, whether it has closed) instead of a bare pin.
+    const query = v.venue.area ? `${v.venue.name}, ${v.venue.area}, ${CITY.name}` : `${v.venue.lat},${v.venue.lon}`;
+    $<HTMLAnchorElement>('r-maps').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     // A fresh result starts at the top; switching to an alternative keeps your place.
     if (this.el.hidden) $('r-body').scrollTop = 0;
     this.el.hidden = false;

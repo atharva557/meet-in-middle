@@ -1,5 +1,6 @@
 // Converts data/raw/<city>.json (from fetch-city) into public/data/<city>.bin,
-// the compact road graph the app loads at runtime.
+// the compact road graph the app loads at runtime. Roads only: the places to meet
+// are hand-picked in src/data/places.ts.
 //
 //   npm run bake-city
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -10,14 +11,7 @@ import { encodeRoadData } from '../src/graph/codec.ts';
 const raw = JSON.parse(await readFile(`data/raw/${CITY.id}.json`, 'utf8'));
 const rd = osmToRoadData(raw.elements);
 
-// Drop duplicate venues (same name mapped as both a node and a building).
-const seen = new Set();
-rd.venues = rd.venues.filter((v) => {
-  const k = `${v.name.toLowerCase()}|${v.lat.toFixed(3)}|${v.lon.toFixed(3)}`;
-  if (seen.has(k)) return false;
-  seen.add(k);
-  return true;
-});
+rd.venues = [];
 
 const bin = encodeRoadData(rd, {
   city: CITY.id,
@@ -28,10 +22,8 @@ const bin = encodeRoadData(rd, {
 await mkdir('public/data', { recursive: true });
 await writeFile(`public/data/${CITY.id}.bin`, bin);
 
-const kinds = rd.venues.reduce((m, v) => ((m[v.kind] = (m[v.kind] || 0) + 1), m), {});
 console.log({
   nodes: rd.lat.length,
   segments: rd.segU.length,
-  venues: kinds,
   mb: +(bin.byteLength / 1e6).toFixed(2),
 });

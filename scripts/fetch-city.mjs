@@ -1,11 +1,11 @@
-// Downloads the raw OSM road network + candidate venues for the configured city
+// Downloads the raw OSM road network for the configured city
 // from Overpass, as a grid of small tiles (big single queries time out on busy
 // public servers). Each tile is cached on disk, so re-running resumes.
 // Output: data/raw/<city>.json  (then run `npm run bake-city`)
 //
 //   npm run fetch-city
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
-import { CITY, OVERPASS_ENDPOINTS, roadQuery, venueQuery } from '../src/config.ts';
+import { CITY, OVERPASS_ENDPOINTS, roadQuery } from '../src/config.ts';
 
 const ENDPOINTS = [...OVERPASS_ENDPOINTS, 'https://overpass.kumi.systems/api/interpreter'];
 const GRID = Number(process.env.GRID ?? 4); // GRID × GRID tiles
@@ -68,17 +68,11 @@ for (let r = 0; r < GRID; r++) {
   }
 }
 
-// Venues are sparse, so one city-wide query is cheap.
-const venueFile = `${TILE_DIR}/venues.json`;
-if (!(await exists(venueFile))) {
-  await writeFile(venueFile, await fetchWithRetry(venueQuery(`${S},${W},${N},${E}`, 120), 'venues'));
-}
-
 // Merge tiles, de-duplicating ways/nodes that straddle tile borders.
 const seen = new Set();
 const elements = [];
 let stamp;
-const parts = [venueFile];
+const parts = [];
 for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) parts.push(`${TILE_DIR}/${r}_${c}.json`);
 for (const part of parts) {
   if (!(await exists(part))) { console.log(`  (missing ${part}, skipped)`); continue; }

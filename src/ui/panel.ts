@@ -1,7 +1,7 @@
 // Friend list editor: names, address search (Nominatim), pin-drop, add/remove.
 import { CITY, FRIEND_COLORS, MAX_FRIENDS, MIN_FRIENDS } from '../config.ts';
 import { GeocodeError, inSearchArea, searchPlaces, type Place } from '../geo/geocode.ts';
-import { MODES, MODE_ORDER, type Mode } from '../scoring.ts';
+import { FILTERS, FILTER_ORDER, MODES, MODE_ORDER, type Mode, type PlaceFilter } from '../scoring.ts';
 
 export interface Friend {
   id: number;
@@ -19,6 +19,7 @@ export interface PanelHooks {
   onPick(friendId: number | null): void;
   onRun(): void;
   onMode(mode: Mode): void;
+  onFilter(filter: PlaceFilter): void;
   onDemo(): void;
   /** A friend was placed from a search result or the device's location (not by tapping the map). */
   onPlaced(friendId: number, how: 'search' | 'gps'): void;
@@ -32,18 +33,36 @@ const ICON_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>'
 const ICON_LOCATE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
 const canGeolocate = 'geolocation' in navigator && window.isSecureContext;
 
-/** Renders a 3-way fairness toggle into `el`. */
-export function renderModeSeg(el: HTMLElement, blurb: HTMLElement, mode: Mode, onPick: (m: Mode) => void): void {
-  el.replaceChildren(...MODE_ORDER.map((m) => {
+/** Renders a segmented one-of-many toggle into `el`. */
+function renderSeg<T extends string>(
+  el: HTMLElement, options: T[], value: T, label: (v: T) => string, onPick: (v: T) => void, isDisabled = (_: T) => false,
+): void {
+  // Buttons are rebuilt on every pick, so hand keyboard focus on to the new one.
+  const hadFocus = el.contains(document.activeElement);
+  el.replaceChildren(...options.map((v) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(m === mode));
-    b.textContent = MODES[m].label;
-    b.onclick = () => onPick(m);
+    b.setAttribute('aria-checked', String(v === value));
+    b.textContent = label(v);
+    b.disabled = isDisabled(v);
+    b.onclick = () => onPick(v);
     return b;
   }));
+  if (hadFocus) el.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus();
+}
+
+/** Renders the 3-way fairness toggle into `el`. */
+export function renderModeSeg(el: HTMLElement, blurb: HTMLElement, mode: Mode, onPick: (m: Mode) => void): void {
+  renderSeg(el, MODE_ORDER, mode, (m) => MODES[m].label, onPick);
   blurb.textContent = MODES[mode].blurb;
+}
+
+/** Renders the kind-of-place toggle into `el`; kinds with nothing to offer are greyed out. */
+export function renderFilterSeg(
+  el: HTMLElement, filter: PlaceFilter, onPick: (f: PlaceFilter) => void, isEmpty?: (f: PlaceFilter) => boolean,
+): void {
+  renderSeg(el, FILTER_ORDER, filter, (f) => FILTERS[f].label, onPick, isEmpty);
 }
 
 export class Panel {
@@ -95,8 +114,12 @@ export class Panel {
     this.render();
   }
 
-  setMode(mode: Mode, onPick: (m: Mode) => void): void {
-    renderModeSeg($('#mode-seg'), $('#mode-blurb'), mode, onPick);
+  setMode(mode: Mode): void {
+    renderModeSeg($('#mode-seg'), $('#mode-blurb'), mode, (m) => this.hooks.onMode(m));
+  }
+
+  setFilter(filter: PlaceFilter): void {
+    renderFilterSeg($('#kind-seg'), filter, (f) => this.hooks.onFilter(f));
   }
 
   setError(msg: string | null, retry?: () => void): void {

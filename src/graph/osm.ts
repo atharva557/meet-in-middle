@@ -5,7 +5,20 @@ import {
 } from '../config.ts';
 
 export type VenueKind = 'cafe' | 'restaurant' | 'food' | 'mall';
-export interface Venue { name: string; kind: VenueKind; lat: number; lon: number }
+export interface Venue {
+  name: string;
+  kind: VenueKind;
+  lat: number;
+  lon: number;
+  /** Neighbourhood; only the hand-picked places have one. */
+  area?: string;
+}
+
+/**
+ * Live OpenStreetMap results (used only outside the hand-picked city) are tagged by
+ * volunteers, so cyber cafés, hostel canteens and traffic circles turn up as places to eat.
+ */
+const NOT_A_HANGOUT = /cyber|internet|canteen|\bmess\b|\bcircle$|cross ?roads?$|^site$|study hall|caterers|pan parlou?r/i;
 
 /** Road network as flat typed arrays. Segments are undirected pieces between two consecutive OSM nodes. */
 export interface RoadData {
@@ -117,12 +130,13 @@ export function osmToRoadData(elements: OsmElement[]): RoadData {
       const p = el.type === 'node' ? (el.lat !== undefined ? { lat: el.lat, lon: el.lon! } : null) : el.center;
       if (!p) continue;
       const kind: VenueKind | null =
-        tags.shop === 'mall' || tags.shop === 'department_store' ? 'mall'
+        tags.shop === 'mall' ? 'mall'
           : tags.amenity === 'cafe' ? 'cafe'
           : tags.amenity === 'restaurant' ? 'restaurant'
           : tags.amenity === 'fast_food' || tags.amenity === 'food_court' || tags.amenity === 'ice_cream' ? 'food'
           : null;
-      if (kind) venues.push({ name: tags['name:en'] || tags.name, kind, lat: p.lat, lon: p.lon });
+      const name = tags['name:en'] || tags.name;
+      if (kind && !NOT_A_HANGOUT.test(name)) venues.push({ name, kind, lat: p.lat, lon: p.lon });
     }
   }
 

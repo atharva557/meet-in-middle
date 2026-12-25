@@ -7,7 +7,7 @@ import {
 import { Panel, type Friend } from './ui/panel.ts';
 import { ResultCard } from './ui/result.ts';
 import { reverseLabel } from './geo/geocode.ts';
-import { rankVenues, type Mode } from './scoring.ts';
+import { FILTERS, matchesFilter, rankVenues, type Mode, type PlaceFilter } from './scoring.ts';
 import { decodeState, encodeState } from './share.ts';
 import { pathTo } from './graph/dijkstra.ts';
 import { metersBetween } from './graph/graph.ts';
@@ -28,12 +28,16 @@ type Located = Friend & { lat: number; lon: number };
 type Phase = 'edit' | 'loading' | 'show' | 'result';
 let phase: Phase = 'edit';
 let mode: Mode = 'max';
+/** What the group asked for. `run.filter` is what we could actually show them. */
+let filter: PlaceFilter = 'any';
 
-/** Everything derived from one worker run. Mode switches only touch `ranked`/`chosen`. */
+/** Everything derived from one worker run. Mode and filter switches only re-rank (`rerank`). */
 interface Run {
   key: string;
   res: ComputeResult;
   people: { name: string; color: string; lat: number; lon: number }[];
+  /** Equals the chosen filter, or 'any' when nothing of that kind is within reach. */
+  filter: PlaceFilter;
   ranked: number[];
   chosen: number;
   routes: Route[];
@@ -93,6 +97,7 @@ const panel = new Panel({
   onPick: setPicking,
   onRun: () => void start(),
   onMode: setMode,
+  onFilter: setFilter,
   onDemo: loadDemo,
   onPlaced(id, how) {
     const f = panel.friends.find((x) => x.id === id);
@@ -103,6 +108,7 @@ const panel = new Panel({
 });
 const card = new ResultCard({
   onMode: setMode,
+  onFilter: setFilter,
   onAlt: (i) => { if (run) { run.chosen = i; applyChoice(); } },
   onShare: share,
 });
@@ -113,15 +119,31 @@ function friendsChanged(): void {
   panel.setBusy(phase === 'loading');
 }
 
+const hasKind = (r: Run, f: PlaceFilter) => r.res.venues.some((v) => matchesFilter(v.kind, f));
+
+/** Re-ranks from the cached travel-time matrix: no Dijkstra re-run needed. */
+function rerank(r: Run): void {
+  r.filter = hasKind(r, filter) ? filter : 'any';
+  r.ranked = rankVenues(r.res.venues, mode, r.filter);
+  r.chosen = r.ranked[0];
+  // Only places still in the running light up on the map.
+  venueLights.set(r.res.venues.filter((v) => matchesFilter(v.kind, r.filter)));
+}
+
 function setMode(m: Mode): void {
   mode = m;
-  panel.setMode(mode, setMode);
-  if (run) {
-    // Re-rank from the cached travel-time matrix: no Dijkstra re-run needed.
-    run.ranked = rankVenues(run.res.venues, mode);
-    run.chosen = run.ranked[0];
-    applyChoice();
-  }
+  panel.setMode(mode);
+  preferencesChanged();
+}
+
+function setFilter(f: PlaceFilter): void {
+  filter = f;
+  panel.setFilter(filter);
+  preferencesChanged();
+}
+
+function preferencesChanged(): void {
+  if (run) { rerank(run); applyChoice(); }
   // While editing, the last run's group may be out of date: the link follows the panel.
   const showing = phase === 'show' || phase === 'result';
   updateHash(run && showing ? run.people : panel.located() as Located[]);
@@ -277,8 +299,7 @@ async function start(): Promise<void> {
   // Same locations as last time? Reuse the graph search, just re-rank and replay.
   if (run && run.key === key) {
     run.people = people.map(({ name, color, lat, lon }) => ({ name, color, lat, lon }));
-    run.ranked = rankVenues(run.res.venues, mode);
-    run.chosen = run.ranked[0];
+    rerank(run);
     applyChoice(false);
     return play();
   }
@@ -361,13 +382,12 @@ function prepare(res: ComputeResult, key: string, people: Located[]): void {
   });
 
   waves.setData({ origin, segs, count: S, times, colors: people.map((p) => hexToRgb(p.color)) });
-  venueLights.set(res.venues);
 
-  const ranked = rankVenues(res.venues, mode);
   run = {
-    key, res, ranked, chosen: ranked[0], routes: [], tEnd: 1,
+    key, res, filter, ranked: [], chosen: 0, routes: [], tEnd: 1,
     people: people.map(({ name, color, lat, lon }) => ({ name, color, lat, lon })),
   };
+  rerank(run);
   applyChoice(false);
 }
 
@@ -404,8 +424,14 @@ function applyChoice(refresh = true): void {
 
 function showCard(): void {
   if (!run) return;
-  const alts = run.ranked.filter((i) => i !== run!.chosen).slice(0, 2).map((i) => ({ index: i, venue: run!.res.venues[i] }));
-  card.show({ venue: run.res.venues[run.chosen], friends: run.people, mode, alts });
+  const r = run;
+  const alts = r.ranked.filter((i) => i !== r.chosen).slice(0, 2).map((i) => ({ index: i, venue: r.res.venues[i] }));
+  card.show({
+    venue: r.res.venues[r.chosen], friends: r.people, mode, alts,
+    filter: r.filter,
+    isEmpty: (f) => !hasKind(r, f),
+    note: r.filter === filter ? null : `No ${FILTERS[filter].plural} on our list near this group, so here’s the best place of any kind.`,
+  });
 }
 
 // ---------------------------------------------------------------- animation
@@ -557,7 +583,7 @@ const show = new Show({
 // ---------------------------------------------------------------- sharing
 
 function updateHash(people: { name: string; lat: number; lon: number }[]): void {
-  history.replaceState(null, '', encodeState({ mode, friends: people }));
+  history.replaceState(null, '', encodeState({ mode, filter, friends: people }));
 }
 
 async function share(): Promise<void> {
@@ -595,13 +621,15 @@ window.addEventListener('hashchange', () => location.reload());
 const shared = decodeState(location.hash);
 if (shared) {
   mode = shared.mode;
+  filter = shared.filter;
   shared.friends.forEach((f) => panel.add({ name: f.name, lat: f.lat, lon: f.lon, label: 'From shared link' }));
   while (panel.friends.length < MIN_FRIENDS) panel.add();
 } else {
   panel.add({ name: 'You' });
   panel.add();
 }
-panel.setMode(mode, setMode);
+panel.setMode(mode);
+panel.setFilter(filter);
 panel.render();
 friendsChanged();
 if (shared && panel.located().length >= MIN_FRIENDS) void start();

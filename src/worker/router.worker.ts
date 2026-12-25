@@ -3,8 +3,9 @@
 import {
   ACCESS_SPEED_KMH, CITY, OVERPASS_ENDPOINTS, SNAP_FRIEND_M, SNAP_VENUE_M, roadQuery, type BBox,
 } from '../config.ts';
+import { PLACES } from '../data/places.ts';
 import { decodeRoadData } from '../graph/codec.ts';
-import { osmToRoadData, type RoadData } from '../graph/osm.ts';
+import { osmToRoadData, type RoadData, type Venue } from '../graph/osm.ts';
 import { buildGraph } from '../graph/graph.ts';
 import { dijkstra } from '../graph/dijkstra.ts';
 import { NodeGrid } from '../graph/spatial.ts';
@@ -63,6 +64,15 @@ async function loadOverpass(box: BBox, onStage: (s: string) => void): Promise<Ro
     'overpass',
     `Couldn't download the road network (${failures.join(', ')}). The OpenStreetMap servers are busy; try again in a minute.`,
   );
+}
+
+// ---------- places ----------
+
+const inBox = (p: { lat: number; lon: number }, [s, w, n, e]: BBox) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
+
+/** Hand-picked places inside the city; OpenStreetMap's own only where we have no list. */
+function placesFor(rd: RoadData, source: ComputeResult['source']): Venue[] {
+  return source === 'baked' ? PLACES : [...PLACES, ...rd.venues.filter((v) => !inBox(v, CITY.bbox))];
 }
 
 // ---------- main computation ----------
@@ -133,9 +143,8 @@ async function compute(req: ComputeRequest): Promise<ComputeResult> {
 
   // Candidate venues: snap to the graph and keep those every friend can drive to.
   const venues: ComputeResult['venues'] = [];
-  const [s, w, n, e] = region;
-  for (const v of rd!.venues) {
-    if (v.lat < s || v.lat > n || v.lon < w || v.lon > e) continue;
+  for (const v of placesFor(rd!, source)) {
+    if (!inBox(v, region)) continue;
     const snap = grid.nearest(v.lat, v.lon, SNAP_VENUE_M);
     if (!snap) continue;
     const venueAccess = accessSecs(snap.meters);

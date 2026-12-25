@@ -20,13 +20,13 @@ export const HIGHWAY_REGEX =
   '^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street)$';
 
 /**
- * Overpass QL for candidate venues inside a "s,w,n,e" bbox string.
- * OSM has only ~160 named cafés/restaurants/malls in Ahmedabad, so quick-bite places
- * (fast food, food courts, ice cream) and department stores are included too.
+ * Overpass QL for candidate venues inside a "s,w,n,e" bbox string. Only used live, for
+ * groups that reach outside the baked city: places inside it come from src/data/places.ts.
+ * No department stores: in practice that tag means supermarkets and clothing shops.
  */
 export const VENUE_QUERY = (bb: string) => `(
   nwr["amenity"~"^(cafe|restaurant|fast_food|food_court|ice_cream)$"]["name"](${bb});
-  nwr["shop"~"^(mall|department_store)$"]["name"](${bb});
+  nwr["shop"="mall"]["name"](${bb});
 );
 out center tags qt;`;
 
@@ -36,9 +36,6 @@ way["highway"~"${HIGHWAY_REGEX}"](${bb})->.roads;
 .roads >;
 out skel qt;
 ${withVenues ? VENUE_QUERY(bb) : ''}`;
-
-export const venueQuery = (bb: string, timeout = 90) => `[out:json][timeout:${timeout}];
-${VENUE_QUERY(bb)}`;
 
 /** Road classes, index = class id stored per segment. Links map to their parent class. */
 export const ROAD_CLASSES = [

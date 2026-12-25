@@ -1,6 +1,6 @@
 // Messages exchanged between the main thread and the routing worker.
 import type { BBox } from '../config.ts';
-import type { VenueKind } from '../graph/osm.ts';
+import type { Venue } from '../graph/osm.ts';
 
 export interface ComputeRequest {
   type: 'compute';
@@ -24,11 +24,7 @@ export interface FriendRoute {
   orderTime: Float32Array;
 }
 
-export interface VenueResult {
-  name: string;
-  kind: VenueKind;
-  lat: number;
-  lon: number;
+export interface VenueResult extends Venue {
   node: number;
   /** Door-to-door seconds for each friend (home access + roads + venue access). */
   times: number[];
