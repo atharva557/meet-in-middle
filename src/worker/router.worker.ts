@@ -3,7 +3,8 @@
 import {
   ACCESS_SPEED_KMH, CITY, OVERPASS_ENDPOINTS, SNAP_FRIEND_M, SNAP_VENUE_M, roadQuery, type BBox,
 } from '../config.ts';
-import { PLACES } from '../data/places.ts';
+import { allPlaces, type OpenRow } from '../data/open-places.ts';
+import open from '../data/places-open.json';
 import { decodeRoadData } from '../graph/codec.ts';
 import { osmToRoadData, type RoadData, type Venue } from '../graph/osm.ts';
 import { buildGraph } from '../graph/graph.ts';
@@ -70,9 +71,11 @@ async function loadOverpass(box: BBox, onStage: (s: string) => void): Promise<Ro
 
 const inBox = (p: { lat: number; lon: number }, [s, w, n, e]: BBox) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
 
-/** Hand-picked places inside the city; OpenStreetMap's own only where we have no list. */
+const CITY_PLACES = allPlaces(open.places as OpenRow[]);
+
+/** Our own lists inside the city; OpenStreetMap's places only where we have none. */
 function placesFor(rd: RoadData, source: ComputeResult['source']): Venue[] {
-  return source === 'baked' ? PLACES : [...PLACES, ...rd.venues.filter((v) => !inBox(v, CITY.bbox))];
+  return source === 'baked' ? CITY_PLACES : [...CITY_PLACES, ...rd.venues.filter((v) => !inBox(v, CITY.bbox))];
 }
 
 // ---------- main computation ----------
@@ -99,9 +102,9 @@ async function compute(req: ComputeRequest): Promise<ComputeResult> {
     try {
       stage(`Loading ${CITY.name} road network…`);
       rd = await loadBaked(req.bakedUrl);
-      // Clip the padded region to what the file actually covers.
-      region = [Math.max(region[0], CITY.bbox[0]), Math.max(region[1], CITY.bbox[1]),
-        Math.min(region[2], CITY.bbox[2]), Math.min(region[3], CITY.bbox[3])];
+      // The whole city is already here and routes in milliseconds, so use all of it. Cropping
+      // to the friends' surroundings left close neighbours with few places, or none at all.
+      region = CITY.bbox;
       usedBaked = true;
     } catch {
       /* fall through to Overpass */

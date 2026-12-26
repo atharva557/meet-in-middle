@@ -10,8 +10,10 @@ export interface Venue {
   kind: VenueKind;
   lat: number;
   lon: number;
-  /** Neighbourhood; only the hand-picked places have one. */
+  /** Neighbourhood, where known. */
   area?: string;
+  /** On our own hand-picked list, so it gets a head start over places we only know from open data. */
+  pick?: boolean;
 }
 
 /**

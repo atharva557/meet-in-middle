@@ -7,8 +7,8 @@ import {
 import { Panel, type Friend } from './ui/panel.ts';
 import { ResultCard } from './ui/result.ts';
 import { reverseLabel } from './geo/geocode.ts';
-import { FILTERS, matchesFilter, rankVenues, type Mode, type PlaceFilter } from './scoring.ts';
-import { decodeState, encodeState } from './share.ts';
+import { FILTERS, distinctSpots, matchesFilter, rankVenues, type Mode, type PlaceFilter } from './scoring.ts';
+import { decodeState, encodeState, type Spot } from './share.ts';
 import { pathTo } from './graph/dijkstra.ts';
 import { metersBetween } from './graph/graph.ts';
 import { WaveLayer, SEG_STRIDE, hexToRgb, toMercator, type Route } from './render/waveLayer.ts';
@@ -30,6 +30,8 @@ let phase: Phase = 'edit';
 let mode: Mode = 'max';
 /** What the group asked for. `run.filter` is what we could actually show them. */
 let filter: PlaceFilter = 'any';
+/** The place a shared link was sent for. Used for the first result, then the group is on its own. */
+let sharedPlace: Spot | null = null;
 
 /** Everything derived from one worker run. Mode and filter switches only re-rank (`rerank`). */
 interface Run {
@@ -38,8 +40,11 @@ interface Run {
   people: { name: string; color: string; lat: number; lon: number }[];
   /** Equals the chosen filter, or 'any' when nothing of that kind is within reach. */
   filter: PlaceFilter;
+  /** Best-first venue indices, one per spot: the winner, then the alternatives. */
   ranked: number[];
   chosen: number;
+  /** Name of a shared link's place that has since left our list. */
+  gone: string | null;
   routes: Route[];
   tEnd: number;
 }
@@ -99,6 +104,10 @@ const panel = new Panel({
   onMode: setMode,
   onFilter: setFilter,
   onDemo: loadDemo,
+  onReset() {
+    history.replaceState(null, '', location.pathname + location.search);
+    location.reload();
+  },
   onPlaced(id, how) {
     const f = panel.friends.find((x) => x.id === id);
     if (how === 'gps' && f?.lat !== undefined) void labelPin(id, f.lat, f.lon!);
@@ -109,25 +118,38 @@ const panel = new Panel({
 const card = new ResultCard({
   onMode: setMode,
   onFilter: setFilter,
-  onAlt: (i) => { if (run) { run.chosen = i; applyChoice(); } },
+  onAlt: choose,
   onShare: share,
 });
 
+function choose(i: number): void {
+  if (!run) return;
+  run.chosen = i;
+  run.gone = null;
+  applyChoice();
+}
+
 function friendsChanged(): void {
+  sharedPlace = null;
   markers.sync(panel.friends, phase === 'edit' || phase === 'result');
   panel.setError(null);
   panel.setBusy(phase === 'loading');
 }
+
+/** How many runners-up the card lists. */
+const ALTERNATIVES = 4;
 
 const hasKind = (r: Run, f: PlaceFilter) => r.res.venues.some((v) => matchesFilter(v.kind, f));
 
 /** Re-ranks from the cached travel-time matrix: no Dijkstra re-run needed. */
 function rerank(r: Run): void {
   r.filter = hasKind(r, filter) ? filter : 'any';
-  r.ranked = rankVenues(r.res.venues, mode, r.filter);
+  const order = rankVenues(r.res.venues, mode, r.filter);
+  r.ranked = distinctSpots(r.res.venues, order, ALTERNATIVES + 1);
   r.chosen = r.ranked[0];
-  // Only places still in the running light up on the map.
-  venueLights.set(r.res.venues.filter((v) => matchesFilter(v.kind, r.filter)));
+  r.gone = null;
+  // Only places still in the running are on the map.
+  venueLights.set(r.res.venues, order);
 }
 
 function setMode(m: Mode): void {
@@ -143,10 +165,22 @@ function setFilter(f: PlaceFilter): void {
 }
 
 function preferencesChanged(): void {
+  sharedPlace = null;
   if (run) { rerank(run); applyChoice(); }
   // While editing, the last run's group may be out of date: the link follows the panel.
   const showing = phase === 'show' || phase === 'result';
-  updateHash(run && showing ? run.people : panel.located() as Located[]);
+  if (!run || !showing) updateHash(panel.located() as Located[]);
+}
+
+/** Index of a shared link's place: same name, nearest branch (its position may have been corrected since). */
+function findPlace(venues: ComputeResult['venues'], p: Spot): number {
+  let best = -1, bestM = 500;
+  venues.forEach((v, i) => {
+    if (v.name !== p.name) return;
+    const m = metersBetween(p.lat, p.lon, v.lat, v.lon);
+    if (m < bestM) { best = i; bestM = m; }
+  });
+  return best;
 }
 
 // Pin-drop mode: next map click places the selected friend.
@@ -177,12 +211,21 @@ function frameFriends(): void {
   map.fitBounds(b, { padding: cameraPadding(true), maxZoom: 13.5, duration: reducedMotion ? 0 : 800 });
 }
 map.on('click', (e) => {
-  if (panel.pickingId === null) return;
+  if (panel.pickingId === null) {
+    // Any place on the map can be the meeting point: tap it to see everyone's drive.
+    const i = phase === 'result' ? venueLights.at(e.point) : null;
+    if (i !== null) choose(i);
+    return;
+  }
   const id = panel.pickingId;
   setPicking(null);
   panel.setLocation(id, e.lngLat.lat, e.lngLat.lng, 'Pinned on map');
   labelPin(id, e.lngLat.lat, e.lngLat.lng);
   friendsChanged();
+});
+
+map.on('mousemove', (e) => {
+  document.body.classList.toggle('over-place', phase === 'result' && panel.pickingId === null && venueLights.at(e.point) !== null);
 });
 
 async function labelPin(id: number, lat: number, lon: number): Promise<void> {
@@ -212,6 +255,7 @@ function setPhase(p: Phase): void {
   $('controls').hidden = !(p === 'show' || p === 'result');
   $('hud').hidden = p !== 'show';
   if (p !== 'result') card.hide();
+  venueLights.showNames(p === 'result');
   panel.setBusy(p === 'loading');
   markers.sync(panel.friends, p === 'edit' || p === 'result');
 }
@@ -293,7 +337,7 @@ async function start(): Promise<void> {
   const region: BBox = [s - padLat, w - padLon, n + padLat, e + padLon];
 
   const key = locKey(people);
-  updateHash(people);
+  updateHash(people, sharedPlace);
   panel.friends.forEach((f) => (f.error = undefined));
 
   // Same locations as last time? Reuse the graph search, just re-rank and replay.
@@ -384,14 +428,19 @@ function prepare(res: ComputeResult, key: string, people: Located[]): void {
   waves.setData({ origin, segs, count: S, times, colors: people.map((p) => hexToRgb(p.color)) });
 
   run = {
-    key, res, filter, ranked: [], chosen: 0, routes: [], tEnd: 1,
+    key, res, filter, ranked: [], chosen: 0, gone: null, routes: [], tEnd: 1,
     people: people.map(({ name, color, lat, lon }) => ({ name, color, lat, lon })),
   };
   rerank(run);
+  if (sharedPlace) {
+    const i = findPlace(res.venues, sharedPlace);
+    if (i >= 0) run.chosen = i; else run.gone = sharedPlace.name;
+    sharedPlace = null;
+  }
   applyChoice(false);
 }
 
-/** Recomputes routes + card for the currently chosen venue. */
+/** Recomputes routes + card + link for the currently chosen venue. */
 function applyChoice(refresh = true): void {
   if (!run) return;
   const { res, people } = run;
@@ -409,6 +458,8 @@ function applyChoice(refresh = true): void {
   });
   run.tEnd = Math.max(...v.times) * 1.06 + 15;
   waves.setRoutes(run.routes);
+  venueLights.setChosen(run.chosen);
+  updateHash(people, v);
 
   if (!refresh) return;
   if (phase === 'show') { show.retarget(run.tEnd); return; }
@@ -425,12 +476,14 @@ function applyChoice(refresh = true): void {
 function showCard(): void {
   if (!run) return;
   const r = run;
-  const alts = r.ranked.filter((i) => i !== r.chosen).slice(0, 2).map((i) => ({ index: i, venue: r.res.venues[i] }));
+  const alts = r.ranked.filter((i) => i !== r.chosen).slice(0, ALTERNATIVES).map((i) => ({ index: i, venue: r.res.venues[i] }));
   card.show({
     venue: r.res.venues[r.chosen], friends: r.people, mode, alts,
     filter: r.filter,
     isEmpty: (f) => !hasKind(r, f),
-    note: r.filter === filter ? null : `No ${FILTERS[filter].plural} on our list near this group, so here’s the best place of any kind.`,
+    note: r.gone ? `${r.gone} is no longer on our list, so here’s the best place now.`
+      : r.filter === filter ? null
+      : `No ${FILTERS[filter].plural} on our list near this group, so here’s the best place of any kind.`,
   });
 }
 
@@ -582,15 +635,16 @@ const show = new Show({
 
 // ---------------------------------------------------------------- sharing
 
-function updateHash(people: { name: string; lat: number; lon: number }[]): void {
-  history.replaceState(null, '', encodeState({ mode, filter, friends: people }));
+function updateHash(people: Spot[], place: Spot | null = null): void {
+  history.replaceState(null, '', encodeState({ mode, filter, friends: people, place }));
 }
 
 async function share(): Promise<void> {
   if (!run) return;
-  updateHash(run.people);
-  const url = location.href;
   const v = run.res.venues[run.chosen];
+  // Whoever opens the link would read "You" as themselves.
+  const friends = run.people.map((p) => (p.name === 'You' ? { ...p, name: 'Friend 1' } : p));
+  const url = location.href.split('#')[0] + encodeState({ mode, filter, friends, place: v });
   try {
     if (navigator.share && !isDesktop()) {
       await navigator.share({ title: 'Meet in the Middle', text: `Let's meet at ${v.name}`, url });
@@ -632,6 +686,7 @@ panel.setMode(mode);
 panel.setFilter(filter);
 panel.render();
 friendsChanged();
+sharedPlace = shared?.place ?? null;
 if (shared && panel.located().length >= MIN_FRIENDS) void start();
 
 // Dev-only handle for inspecting frames (e.g. when rAF is throttled in a hidden tab).

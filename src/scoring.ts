@@ -44,15 +44,24 @@ export function statsOf(times: number[]): Stats {
 const GAP_MODE_MAX_SLACK = 1.4;
 
 /**
+ * Head start for hand-picked places, in seconds of the ranked metric. There are many more
+ * places in the open data, so without it some unknown spot nearer the exact middle would
+ * nearly always win by a minute. One that is clearly closer still does.
+ */
+const PICK_HEAD_START = 180;
+
+/**
  * Returns venue indices ranked best-first under `mode`, among places matching `filter`.
  * Empty when nothing matches.
  * Primary key per mode, with a sensible secondary key to break ties:
  *   max   → longest trip, then total
  *   total → total, then longest trip
  *   gap   → (max − min), then longest trip
+ * The primary key is compared in whole minutes, as displayed: a place must not win by a few
+ * invisible seconds while costing the group twenty more minutes of driving.
  */
 export function rankVenues(
-  venues: { times: number[]; kind: VenueKind; node: number }[], mode: Mode, filter: PlaceFilter = 'any', limit = 4,
+  venues: { times: number[]; kind: VenueKind; pick?: boolean }[], mode: Mode, filter: PlaceFilter = 'any',
 ): number[] {
   const stats = venues.map((v) => statsOf(v.times));
   let pool = venues.flatMap((v, i) => (matchesFilter(v.kind, filter) ? [i] : []));
@@ -60,23 +69,28 @@ export function rankVenues(
     const bestMax = Math.min(...pool.map((i) => stats[i].max));
     pool = pool.filter((i) => stats[i].max <= bestMax * GAP_MODE_MAX_SLACK);
   }
-  const key = (s: Stats): [number, number] =>
-    mode === 'max' ? [s.max, s.total] : mode === 'total' ? [s.total, s.max] : [s.gap, s.max];
-  pool.sort((a, b) => {
-    const ka = key(stats[a]), kb = key(stats[b]);
-    return ka[0] - kb[0] || ka[1] - kb[1];
+  const key = venues.map(({ pick }, i): [number, number] => {
+    const s = stats[i], wait = pick ? 0 : PICK_HEAD_START;
+    return mode === 'max' ? [wholeMin(s.max + wait), s.total]
+      : mode === 'total' ? [wholeMin(s.total + wait), s.max]
+      : [wholeMin(s.gap + wait), s.max];
   });
-  // Skip near-duplicates (several venues snapped to the same road node).
+  return pool.sort((a, b) => key[a][0] - key[b][0] || key[a][1] - key[b][1]);
+}
+
+/** The first `limit` of a ranking that are at different spots (a mall and its cafés share a road node). */
+export function distinctSpots(venues: { node: number }[], ranked: number[], limit: number): number[] {
+  const seen = new Set<number>();
   const out: number[] = [];
-  const seenNode = new Set<number>();
-  for (const i of pool) {
-    const { node } = venues[i];
-    if (seenNode.has(node)) continue;
-    seenNode.add(node);
+  for (const i of ranked) {
+    if (seen.has(venues[i].node)) continue;
+    seen.add(venues[i].node);
     out.push(i);
     if (out.length >= limit) break;
   }
   return out;
 }
 
-export const fmtMin = (secs: number) => `${Math.max(1, Math.round(secs / 60))} min`;
+/** Minutes as shown to people. */
+export const wholeMin = (secs: number) => Math.max(1, Math.round(secs / 60));
+export const fmtMin = (secs: number) => `${wholeMin(secs)} min`;

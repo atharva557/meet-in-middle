@@ -1,6 +1,8 @@
 // Everything drawn on the map besides the wave layer: friend pins, candidate
 // venues (which light up once every wave has reached them), winner pulse.
-import maplibregl, { type ExpressionSpecification, type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
+import maplibregl, {
+  type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type Map as MLMap, type PointLike,
+} from 'maplibre-gl';
 import type { WaveLayer } from './waveLayer.ts';
 import type { VenueResult } from '../worker/protocol.ts';
 
@@ -22,14 +24,50 @@ export function installLayers(map: MLMap, waves: WaveLayer): void {
   map.addLayer({
     id: 'venues', type: 'circle', source: 'venues',
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', lit, 2.2, 1.0], 15, ['case', lit, 5, 2.5]],
-      'circle-color': ['case', lit, '#fff1c2', '#8a90a6'],
-      'circle-opacity': ['case', lit, 0.95, 0.28],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', lit, 2.2, 1.0], 15, ['case', lit, 5, 3.5]],
+      'circle-color': ['case', lit, ['case', ['get', 'pick'], '#ffd166', '#fff1c2'], '#aab0c4'],
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12, ['case', lit, 0.95, 0.28], 13, ['case', lit, 0.95, 0.85]],
+      'circle-stroke-color': '#07080c', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0, 13, 1],
       'circle-blur': ['case', lit, 0.35, 0],
     },
   });
+
+  // Place names, in the basemap's own typeface. (The plain fallback background has no fonts.)
+  const font = map.getStyle().layers
+    .flatMap((l) => (l.type === 'symbol' && Array.isArray(l.layout?.['text-font']) ? [l.layout['text-font'] as string[]] : []))
+    .find(([first]) => /regular|medium/i.test(first) && !/italic/i.test(first));
+  if (map.getStyle().glyphs && font) {
+    map.addLayer({
+      id: 'venue-names', type: 'symbol', source: 'venues', filter: nameFilter(-1),
+      layout: {
+        visibility: 'none',
+        'text-field': ['get', 'name'], 'text-font': font,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11, 15, 13],
+        'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.7, 'text-justify': 'auto', 'text-max-width': 8,
+        // Where names collide, the better-ranked place keeps its label.
+        'symbol-sort-key': ['get', 'rank'],
+      },
+      paint: { 'text-color': ['case', ['get', 'pick'], '#ffdf94', '#d5d9e6'], 'text-halo-color': '#07080c', 'text-halo-width': 1.5 },
+    });
+    // The winner's label is a DOM marker, which map text doesn't know to avoid. This invisible
+    // copy, placed first because it is on top, keeps that space clear.
+    map.addLayer({
+      id: 'winner-space', type: 'symbol', source: 'venues', filter: ['==', ['id'], -1],
+      layout: {
+        visibility: 'none', 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 16, 'text-max-width': 99,
+        'text-anchor': 'bottom', 'text-offset': [0, -0.4], 'text-padding': 12, 'text-allow-overlap': true,
+      },
+      paint: { 'text-opacity': 0 },
+    });
+  }
   // Routes are drawn by the WaveLayer itself (smooth per-pixel reveal, no GeoJSON churn).
 }
+
+/** The best few names when zoomed out, all of them up close. The winner has its own, bigger label. */
+const nameFilter = (chosen: number): FilterSpecification => ['all',
+  ['!=', ['id'], chosen],
+  ['<', ['get', 'rank'], ['step', ['zoom'], 25, 12, 150, 13, 1e6]],
+];
 
 export function setDim(map: MLMap, opacity: number): void {
   map.setPaintProperty('dimmer', 'fill-opacity', opacity);
@@ -37,22 +75,54 @@ export function setDim(map: MLMap, opacity: number): void {
 
 // ---------- Venues ----------
 
-/** Lights venues up in order of "time until every friend has arrived". */
+/** Places on the map: they light up in order of "time until every friend has arrived", then show names. */
 export class VenueLights {
+  /** Venue indices by arrival time, and those times. Indices double as map feature ids. */
   private order: number[] = [];
   private tmax: number[] = [];
   private cursor = 0;
 
   constructor(private map: MLMap) {}
 
-  set(venues: VenueResult[]): void {
+  /** Shows the venues in `ranked` (indices into `venues`, best first). */
+  set(venues: VenueResult[], ranked: number[]): void {
     this.reset();
     this.tmax = venues.map((v) => Math.max(...v.times));
-    this.order = venues.map((_, i) => i).sort((a, b) => this.tmax[a] - this.tmax[b]);
+    this.order = [...ranked].sort((a, b) => this.tmax[a] - this.tmax[b]);
     (this.map.getSource('venues') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: venues.map((v, i) => ({ type: 'Feature', id: i, properties: {}, geometry: { type: 'Point', coordinates: [v.lon, v.lat] } })),
+      features: ranked.map((i, rank) => ({
+        type: 'Feature', id: i, properties: { name: venues[i].name, pick: !!venues[i].pick, rank },
+        geometry: { type: 'Point', coordinates: [venues[i].lon, venues[i].lat] },
+      })),
     });
+  }
+
+  showNames(on: boolean): void {
+    if (!this.map.getLayer('venue-names')) return;
+    for (const id of ['venue-names', 'winner-space']) this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  }
+
+  setChosen(i: number): void {
+    if (!this.map.getLayer('venue-names')) return;
+    this.map.setFilter('venue-names', nameFilter(i));
+    this.map.setFilter('winner-space', ['==', ['id'], i]);
+  }
+
+  /** The place under a tap: its name if that was hit, else the nearest dot within a fingertip. */
+  at({ x, y }: { x: number; y: number }): number | null {
+    const R = 12;
+    const hit = (layer: string, box: PointLike | [PointLike, PointLike]) =>
+      (this.map.getLayer(layer) ? this.map.queryRenderedFeatures(box, { layers: [layer] }) : []);
+    const name = hit('venue-names', [x, y])[0];
+    if (name) return name.id as number;
+    let best: number | null = null, bestD = R;
+    for (const f of hit('venues', [[x - R, y - R], [x + R, y + R]])) {
+      const p = this.map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestD) { best = f.id as number; bestD = d; }
+    }
+    return best;
   }
 
   /** Advance to simulation time t; only venues that newly qualify get a state update. */

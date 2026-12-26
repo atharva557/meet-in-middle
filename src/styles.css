@@ -227,6 +227,7 @@ body.has-result.result-collapsed .controls { bottom: calc(104px + var(--safe-b))
 .alts button:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.16); }
 .alts .alt-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alts .alt-delta { grid-row: 1 / 3; grid-column: 2; font-size: 12px; font-weight: 600; color: #fcd34d; font-variant-numeric: tabular-nums; }
+.alts .alt-delta.better { color: #7ee2a8; }
 .alts .alt-meta { color: var(--muted); font-size: 12px; }
 .result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); align-items: stretch; }
 .result-actions .primary { margin: 0; padding: 12px; }
@@ -252,6 +253,7 @@ body.has-result.result-collapsed .controls { bottom: calc(104px + var(--safe-b))
   .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { display: none; }
 }
 body.picking #map canvas { cursor: crosshair; }
+body.over-place #map canvas { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .wmarker .ring { animation: none; opacity: .5; }

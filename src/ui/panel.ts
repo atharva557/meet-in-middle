@@ -21,6 +21,7 @@ export interface PanelHooks {
   onMode(mode: Mode): void;
   onFilter(filter: PlaceFilter): void;
   onDemo(): void;
+  onReset(): void;
   /** A friend was placed from a search result or the device's location (not by tapping the map). */
   onPlaced(friendId: number, how: 'search' | 'gps'): void;
 }
@@ -84,7 +85,8 @@ export class Panel {
   constructor(private hooks: PanelHooks) {
     this.addBtn.onclick = () => { this.add(); this.render(); this.focusLast(); hooks.onChange(); };
     this.goBtn.onclick = () => hooks.onRun();
-    this.demoBtn.onclick = () => hooks.onDemo();
+    // Once someone is placed, the demo would silently wipe them: offer that openly instead.
+    this.demoBtn.onclick = () => (this.located().length ? hooks.onReset() : hooks.onDemo());
   }
 
   add(init: Partial<Friend> = {}): Friend {
@@ -139,6 +141,7 @@ export class Panel {
     this.busy = busy;
     this.demoBtn.disabled = busy;
     const placed = this.located().length;
+    this.demoBtn.textContent = placed ? 'Start over' : 'Try a demo';
     const need = Math.max(0, MIN_FRIENDS - placed);
     this.goBtn.disabled = busy || need > 0;
     this.goBtn.textContent = busy ? 'Finding the middle…'
@@ -271,14 +274,19 @@ export class Panel {
     const form = $<HTMLFormElement>('form', row);
     const q = $<HTMLInputElement>('input.q', row);
     const results = $<HTMLUListElement>('.results', row);
-    const status = () => $<HTMLParagraphElement>('.friend-status', row);
+    /** Search feedback. The status line is hidden while empty, so it must be shown again too. */
+    const say = (text: string, bad = false) => {
+      const st = $<HTMLParagraphElement>('.friend-status', row);
+      st.className = 'friend-status' + (bad ? ' bad' : '');
+      st.textContent = text;
+      st.hidden = false;
+    };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const query = q.value.trim();
-      if (query.length < 3) return;
-      status().className = 'friend-status';
-      status().textContent = 'Searching…';
       results.hidden = true;
+      if (query.length < 3) return say('Type at least 3 letters to search.', true);
+      say('Searching…');
       let places: Place[];
       try {
         places = await searchPlaces(query);
@@ -289,9 +297,7 @@ export class Panel {
         return;
       }
       if (places.length === 0) {
-        status().className = 'friend-status bad';
-        status().textContent = 'No match in Ahmedabad. Try an area or landmark, or drop a pin.';
-        return;
+        return say('No match in Ahmedabad. Try an area or landmark, or drop a pin.', true);
       }
       results.replaceChildren(...places.map((p) => {
         const li = document.createElement('li');

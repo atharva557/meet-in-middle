@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && node scripts/check-places.mjs && vite build",
     "check-places": "node scripts/check-places.mjs",
     "preview": "vite preview",
+    "fetch-places": "python scripts/fetch-places.py",
     "fetch-city": "node scripts/fetch-city.mjs",
     "bake-city": "node scripts/bake-city.mjs"
   },

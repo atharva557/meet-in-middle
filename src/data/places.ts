@@ -1,4 +1,5 @@
-// The places the app can suggest. Hand-picked: every entry should be somewhere a group
+// Our own picks (★ in the app). They get a head start over the ~1,100 places in
+// places-open.json, which a script refreshes (`npm run fetch-places`). Every entry here should be somewhere a group
 // of friends would actually sit down together. No takeaway counters, shops, hostel
 // canteens, or anything inside the airport terminals.
 //
@@ -208,8 +209,18 @@ const QUICK_BITES: Row[] = [
   ['Domino’s', 'CTM', 22.9912, 72.6324],
 ];
 
+/**
+ * Generated places to leave out: closed, not somewhere to meet, or a second listing of one of
+ * ours. Write the name as the app shows it. Survives every refresh of places-open.json.
+ */
+export const HIDDEN: string[] = [
+  'C-cure Invisible Grille', 'Thomas Cook', 'The Cooking Culture Class', 'Woofern.com', 'Prithvi art celebration',
+  'Talod Instaserrve', 'Tech & Train', 'Shyam Enclave', 'MadovergrillsManjalpur', 'Mysore palace morbi',
+  'Haveli. .Restaurant.And.Cafe', 'Lithosphere Uc', 'Patang Re-Evolve',
+];
+
 const rows = (kind: VenueKind, list: Row[]): Venue[] =>
-  list.map(([name, area, lat, lon]) => ({ name, kind, area, lat, lon }));
+  list.map(([name, area, lat, lon]) => ({ name, kind, area, lat, lon, pick: true }));
 
 export const PLACES: Venue[] = [
   ...rows('mall', MALLS),

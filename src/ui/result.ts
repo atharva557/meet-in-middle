@@ -1,7 +1,7 @@
 // Result card: winning venue, each friend's drive, fairness toggle, alternatives, share.
 import { CITY } from '../config.ts';
 import type { VenueResult } from '../worker/protocol.ts';
-import { fmtMin, statsOf, type Mode, type PlaceFilter, type Stats } from '../scoring.ts';
+import { fmtMin, statsOf, wholeMin, type Mode, type PlaceFilter, type Stats } from '../scoring.ts';
 import { renderFilterSeg, renderModeSeg } from './panel.ts';
 
 export interface ResultView {
@@ -30,10 +30,8 @@ const METRIC: Record<Mode, { label: string; of(s: Stats): number }> = {
   total: { label: 'total', of: (s) => s.total },
   gap: { label: 'gap', of: (s) => s.gap },
 };
-/** Same rounding as fmtMin. */
-const wholeMin = (secs: number) => Math.max(1, Math.round(secs / 60));
-/** "Café · Maninagar"; the area tells apart chains with several branches. */
-const describe = (v: VenueResult) => [KIND_LABEL[v.kind], v.area].filter(Boolean).join(' · ');
+/** "★ Café · Maninagar": star = hand-picked; the area tells apart chains with several branches. */
+const describe = (v: VenueResult) => (v.pick ? '★ ' : '') + [KIND_LABEL[v.kind], v.area].filter(Boolean).join(' · ');
 const ICON_OUT ='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -86,7 +84,7 @@ export class ResultCard {
     alts.replaceChildren();
     if (v.alts.length) {
       const p = document.createElement('p');
-      p.textContent = 'Also good';
+      p.textContent = 'Also good, or tap any place on the map';
       alts.append(p);
       const metric = METRIC[v.mode];
       const best = metric.of(s);
@@ -98,7 +96,9 @@ export class ResultCard {
         b.type = 'button';
         b.innerHTML = '<span class="alt-name"></span><span class="alt-delta"></span><span class="alt-meta"></span>';
         b.children[0].textContent = a.venue.name;
-        b.children[1].textContent = worse > 0 ? `+${worse} min` : 'same';
+        // Negative once you've switched to an alternative: the original winner is quicker.
+        b.children[1].textContent = worse === 0 ? 'same' : `${worse > 0 ? '+' : '−'}${Math.abs(worse)} min`;
+        b.children[1].classList.toggle('better', worse < 0);
         b.children[2].textContent = `${describe(a.venue)} · ${metric.label} ${fmtMin(val)}`;
         b.setAttribute('aria-label', `Switch to ${a.venue.name}, ${metric.label} ${fmtMin(val)}`);
         b.onclick = () => this.hooks.onAlt(a.index);
