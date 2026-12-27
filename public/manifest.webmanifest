@@ -1,0 +1,28 @@
+{
+  "name": "Meet in the Middle",
+  "short_name": "Meet Middle",
+  "description": "Find the fairest place for your friends to meet in Ahmedabad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9eef2",
+  "theme_color": "#e9eef2",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}

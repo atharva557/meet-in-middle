@@ -1,7 +1,10 @@
 // Friend list editor: names, address search (Nominatim), pin-drop, add/remove.
 import { CITY, FRIEND_COLORS, MAX_FRIENDS, MIN_FRIENDS } from '../config.ts';
 import { GeocodeError, inSearchArea, searchPlaces, type Place } from '../geo/geocode.ts';
-import { FILTERS, FILTER_ORDER, MODES, MODE_ORDER, type Mode, type PlaceFilter } from '../scoring.ts';
+import { MODES, type Mode, type PlaceFilter } from '../scoring.ts';
+import { announce } from './announce.ts';
+import { filterSeg, modeSeg } from './seg.ts';
+import { Sheet } from './sheet.ts';
 
 export interface Friend {
   id: number;
@@ -28,43 +31,13 @@ export interface PanelHooks {
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
-const ICON_PIN = '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>';
-const ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>';
-const ICON_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-const ICON_LOCATE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+const icon = (d: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON_PIN = icon('<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/>');
+const ICON_SEARCH = icon('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>');
+const ICON_X = icon('<path d="M6 6l12 12M18 6 6 18"/>');
+const ICON_EDIT = icon('<path d="M4 20h4L19 9l-4-4L4 16v4Z"/>');
+const ICON_LOCATE = icon('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>');
 const canGeolocate = 'geolocation' in navigator && window.isSecureContext;
-
-/** Renders a segmented one-of-many toggle into `el`. */
-function renderSeg<T extends string>(
-  el: HTMLElement, options: T[], value: T, label: (v: T) => string, onPick: (v: T) => void, isDisabled = (_: T) => false,
-): void {
-  // Buttons are rebuilt on every pick, so hand keyboard focus on to the new one.
-  const hadFocus = el.contains(document.activeElement);
-  el.replaceChildren(...options.map((v) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(v === value));
-    b.textContent = label(v);
-    b.disabled = isDisabled(v);
-    b.onclick = () => onPick(v);
-    return b;
-  }));
-  if (hadFocus) el.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus();
-}
-
-/** Renders the 3-way fairness toggle into `el`. */
-export function renderModeSeg(el: HTMLElement, blurb: HTMLElement, mode: Mode, onPick: (m: Mode) => void): void {
-  renderSeg(el, MODE_ORDER, mode, (m) => MODES[m].label, onPick);
-  blurb.textContent = MODES[mode].blurb;
-}
-
-/** Renders the kind-of-place toggle into `el`; kinds with nothing to offer are greyed out. */
-export function renderFilterSeg(
-  el: HTMLElement, filter: PlaceFilter, onPick: (f: PlaceFilter) => void, isEmpty?: (f: PlaceFilter) => boolean,
-): void {
-  renderSeg(el, FILTER_ORDER, filter, (f) => FILTERS[f].label, onPick, isEmpty);
-}
 
 export class Panel {
   readonly friends: Friend[] = [];
@@ -80,9 +53,19 @@ export class Panel {
   private busy = false;
   /** Friend waiting on a device-location fix; survives re-renders. */
   private locatingId: number | null = null;
+  /** Placed friends whose search box is open again, to move them. */
+  private editing = new Set<number>();
   pickingId: number | null = null;
+  readonly sheet: Sheet;
+  private modes = modeSeg($('#mode-seg'), (m) => this.hooks.onMode(m));
+  private kinds = filterSeg($('#kind-seg'), (f) => this.hooks.onFilter(f));
 
   constructor(private hooks: PanelHooks) {
+    const el = $('#panel'), head = $('#panel-head');
+    this.sheet = new Sheet(el, $<HTMLButtonElement>('#panel-grip'), [
+      { name: 'collapsed', height: () => head.offsetTop + head.offsetHeight + parseFloat(getComputedStyle(el).paddingBottom) },
+      { name: 'full', height: () => el.offsetHeight },
+    ], 'full');
     this.addBtn.onclick = () => { this.add(); this.render(); this.focusLast(); hooks.onChange(); };
     this.goBtn.onclick = () => hooks.onRun();
     // Once someone is placed, the demo would silently wipe them: offer that openly instead.
@@ -102,6 +85,7 @@ export class Panel {
   remove(id: number): void {
     const i = this.friends.findIndex((f) => f.id === id);
     if (i >= 0) this.friends.splice(i, 1);
+    this.editing.delete(id);
     if (this.pickingId === id) this.hooks.onPick(null);
   }
 
@@ -111,25 +95,26 @@ export class Panel {
     const f = this.friends.find((x) => x.id === id);
     if (!f) return;
     f.lat = lat; f.lon = lon; f.label = label ?? f.label ?? 'Pinned on map'; f.error = undefined;
+    this.editing.delete(id);
     // A manual placement wins over a GPS fix that hasn't arrived yet.
     if (this.locatingId === id) this.locatingId = null;
     this.render();
   }
 
   setMode(mode: Mode): void {
-    renderModeSeg($('#mode-seg'), $('#mode-blurb'), mode, (m) => this.hooks.onMode(m));
+    this.modes.set(mode);
+    $('#mode-blurb').textContent = MODES[mode].blurb;
   }
 
-  setFilter(filter: PlaceFilter): void {
-    renderFilterSeg($('#kind-seg'), filter, (f) => this.hooks.onFilter(f));
-  }
+  setFilter(filter: PlaceFilter): void { this.kinds.set(filter); }
 
   setError(msg: string | null, retry?: () => void): void {
     this.errEl.hidden = !msg;
     this.errEl.textContent = msg ?? '';
     if (msg && retry) {
       const b = document.createElement('button');
-      b.className = 'ghost';
+      b.type = 'button';
+      b.className = 'soft';
       b.textContent = 'Retry';
       b.onclick = retry;
       this.errEl.append(' ', b);
@@ -164,6 +149,7 @@ export class Panel {
   private locate(f: Friend): void {
     this.locatingId = f.id;
     this.render();
+    announce('Finding your location…');
     const fail = (msg: string) => {
       if (this.locatingId !== f.id) return; // placed some other way in the meantime
       this.locatingId = null;
@@ -174,6 +160,7 @@ export class Panel {
       f.error = msg;
       this.patchRow(row, f);
       f.error = undefined;
+      announce(msg);
     };
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -182,6 +169,7 @@ export class Panel {
         if (!inSearchArea(lat, lon)) return fail(`You seem to be outside ${CITY.name}. Search an address or drop a pin instead.`);
         this.locatingId = null;
         this.setLocation(f.id, lat, lon, 'Your current location');
+        announce('Found your current location.');
         this.hooks.onPlaced(f.id, 'gps');
       },
       (err) => fail(err.code === err.PERMISSION_DENIED
@@ -189,6 +177,13 @@ export class Panel {
         : 'Couldn’t get your location. Search an address or drop a pin instead.'),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
     );
+  }
+
+  /** Hands keyboard focus back after pin-drop mode, which hides this button on phones. */
+  focusPin(id: number): void { this.focusIn(id, '.pin'); }
+
+  private focusIn(id: number, sel: string): void {
+    this.rows.get(id)?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
   }
 
   private focusLast(): void {
@@ -211,21 +206,32 @@ export class Panel {
   }
 
   private patchRow(row: HTMLLIElement, f: Friend): void {
-    row.style.color = f.color;
+    const placed = f.lat !== undefined, picking = this.pickingId === f.id, locating = this.locatingId === f.id;
+    // Someone on the map needs one line, not a search box: that opens when it's useful.
+    const open = !placed || picking || !!f.error || this.editing.has(f.id);
     row.style.setProperty('--c', f.color);
+    row.classList.toggle('placed', placed);
+    row.classList.toggle('open', open);
     row.classList.toggle('err', !!f.error);
     const name = $<HTMLInputElement>('input.name', row);
     if (document.activeElement !== name) name.value = f.name;
     const pin = $<HTMLButtonElement>('.pin', row);
-    pin.classList.toggle('on', this.pickingId === f.id);
-    pin.setAttribute('aria-pressed', String(this.pickingId === f.id));
-    $<HTMLButtonElement>('.remove', row).hidden = this.friends.length <= MIN_FRIENDS && f.lat === undefined;
+    pin.setAttribute('aria-pressed', String(picking));
+    const change = $<HTMLButtonElement>('.change', row);
+    change.hidden = !placed;
+    change.setAttribute('aria-expanded', String(open));
+    change.setAttribute('aria-label', `Change ${f.name}’s location`);
+    const remove = $<HTMLButtonElement>('.remove', row);
+    remove.hidden = this.friends.length <= MIN_FRIENDS && !placed;
+    remove.setAttribute('aria-label', this.friends.length > MIN_FRIENDS ? `Remove ${f.name}` : `Clear ${f.name}’s location`);
+
+    $('.where', row).textContent = picking ? 'Tap the map to place'
+      : locating ? 'Finding your location…'
+      : placed ? f.label ?? 'Pinned on map' : 'Not on the map yet';
 
     const st = $<HTMLParagraphElement>('.friend-status', row);
-    st.className = 'friend-status' + (f.error ? ' bad' : f.lat !== undefined ? ' ok' : '');
-    const offerLocate = canGeolocate && this.friends[0] === f && f.lat === undefined && !f.error
-      && this.pickingId !== f.id && this.locatingId !== f.id;
-    if (offerLocate) {
+    st.className = 'friend-status' + (f.error ? ' bad' : '');
+    if (canGeolocate && this.friends[0] === f && !placed && !f.error && !picking && !locating) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'locate';
@@ -233,12 +239,9 @@ export class Panel {
       b.onclick = () => this.locate(f);
       st.replaceChildren(b);
     } else {
-      // No placeholder hint: the input and pin button already say what to do, and
-      // on a phone every line here pushes the map further off screen.
-      st.textContent = f.error ?? f.label
-        ?? (this.pickingId === f.id ? 'Tap the map to place' : this.locatingId === f.id ? 'Finding your location…' : '');
+      st.textContent = f.error ?? '';
     }
-    st.hidden = !offerLocate && !st.textContent;
+    st.hidden = !st.hasChildNodes();
   }
 
   private createRow(f: Friend): HTMLLIElement {
@@ -246,27 +249,45 @@ export class Panel {
     row.className = 'friend';
     row.innerHTML = `
       <div class="friend-top">
-        <span class="dot" aria-hidden="true"></span>
-        <input class="name" type="text" maxlength="24" aria-label="Friend name" />
-        <button class="icon-btn plain remove" type="button" aria-label="Remove friend">${ICON_X}</button>
+        <span class="dot"></span>
+        <div class="who">
+          <input class="name" type="text" maxlength="24" aria-label="Friend name" autocomplete="off" spellcheck="false" enterkeyhint="done" />
+          <p class="where"></p>
+        </div>
+        <button class="icon-btn change" type="button" title="Change location">${ICON_EDIT}</button>
+        <button class="icon-btn remove" type="button" title="Remove">${ICON_X}</button>
       </div>
-      <form class="friend-search">
-        <input class="q" type="text" enterkeyhint="search" placeholder="Address, area or landmark" aria-label="Search address" />
-        <button class="icon-btn" type="submit" aria-label="Search" title="Search">${ICON_SEARCH}</button>
-        <button class="icon-btn pin" type="button" aria-label="Drop a pin on the map" title="Drop a pin on the map">${ICON_PIN}</button>
-      </form>
-      <ul class="results" hidden></ul>
-      <p class="friend-status"></p>`;
+      <div class="friend-more"><div>
+        <form class="friend-search">
+          <input class="q" type="text" enterkeyhint="search" placeholder="Area or landmark" aria-label="Search address" autocomplete="off" spellcheck="false" />
+          <button class="icon-btn go-search" type="submit" aria-label="Search" title="Search">${ICON_SEARCH}</button>
+          <button class="icon-btn pin" type="button" aria-label="Drop a pin on the map" title="Drop a pin on the map">${ICON_PIN}</button>
+        </form>
+        <ul class="results" hidden></ul>
+        <p class="friend-status"></p>
+      </div></div>`;
 
     const name = $<HTMLInputElement>('input.name', row);
     name.oninput = () => { f.name = name.value.trim() || 'Friend'; this.hooks.onChange(); };
-    name.onblur = () => { name.value = f.name; };
+    name.onblur = () => { name.value = f.name; this.patchRow(row, f); };
+    name.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) name.blur(); };
+
+    $<HTMLButtonElement>('.change', row).onclick = () => {
+      const opening = !row.classList.contains('open');
+      if (opening) this.editing.add(f.id); else this.editing.delete(f.id);
+      results.hidden = true;
+      if (this.pickingId === f.id) this.hooks.onPick(null);
+      this.patchRow(row, f);
+      if (opening) q.focus({ preventScroll: true });
+    };
 
     $<HTMLButtonElement>('.remove', row).onclick = () => {
       if (this.friends.length > MIN_FRIENDS) this.remove(f.id);
-      else { f.lat = f.lon = f.label = f.error = undefined; }
+      else { f.lat = f.lon = f.label = f.error = undefined; this.editing.delete(f.id); }
       this.render();
       this.hooks.onChange();
+      // The button that had focus is gone: carry on from the nearest thing that isn't.
+      if (row.isConnected) this.focusIn(f.id, '.pin'); else this.addBtn.focus({ preventScroll: true });
     };
 
     $<HTMLButtonElement>('.pin', row).onclick = () => this.hooks.onPick(this.pickingId === f.id ? null : f.id);
@@ -280,23 +301,32 @@ export class Panel {
       st.className = 'friend-status' + (bad ? ' bad' : '');
       st.textContent = text;
       st.hidden = false;
+      announce(text);
     };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const query = q.value.trim();
-      results.hidden = true;
-      if (query.length < 3) return say('Type at least 3 letters to search.', true);
-      say('Searching…');
+      if (form.classList.contains('busy')) return;
+      if (query.length < 3) { results.hidden = true; return say('Type at least 3 letters to search.', true); }
+      // The magnifier turns into a spinner in place, so nothing below it moves while waiting.
+      form.classList.add('busy');
+      announce('Searching…');
       let places: Place[];
       try {
         places = await searchPlaces(query);
       } catch (err) {
-        f.error = err instanceof GeocodeError ? err.message : 'Search failed.';
+        results.hidden = true;
+        const msg = err instanceof GeocodeError ? err.message : 'Search failed.';
+        f.error = msg;
         this.patchRow(row, f);
         f.error = undefined;
+        announce(msg);
         return;
+      } finally {
+        form.classList.remove('busy');
       }
       if (places.length === 0) {
+        results.hidden = true;
         return say('No match in Ahmedabad. Try an area or landmark, or drop a pin.', true);
       }
       results.replaceChildren(...places.map((p) => {
@@ -311,13 +341,18 @@ export class Panel {
           q.value = '';
           this.setLocation(f.id, p.lat, p.lon, p.detail ? `${p.label}, ${p.detail.split(',')[0]}` : p.label);
           this.hooks.onPlaced(f.id, 'search');
+          this.focusIn(f.id, '.change'); // the suggestions just closed under the pointer or caret
         };
         li.append(b);
         return li;
       }));
       results.hidden = false;
       this.patchRow(row, f);
-      (results.querySelector('button') as HTMLButtonElement | null)?.focus();
+      announce(`${places.length} ${places.length === 1 ? 'place' : 'places'} found for ${query}.`);
+      // Results can take a second or two. Only step into them if this search is still what
+      // the person is on: they may be typing in another row by now, or rewording this one.
+      const waiting = form.contains(document.activeElement) && q.value.trim() === query;
+      if (waiting) results.querySelector('button')?.focus();
     };
     // Esc backs out of the suggestions to the search box, ready to refine the query.
     results.onkeydown = (e) => {

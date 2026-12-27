@@ -3,8 +3,9 @@
 **Live:** https://atharva557.github.io/meet-in-middle/ · [try the demo group](https://atharva557.github.io/meet-in-middle/#m=max&f=Aarav@23.0216,72.4712&f=Diya@22.9990,72.6030&f=Kabir@23.1085,72.5865)
 
 Friends enter where they live and pick a café, restaurant, mall or anything; the app finds the fairest one to meet at,
-and replays **Dijkstra's algorithm** running on Ahmedabad's real road network as a colored wave per friend.
-Where the waves overlap, venues light up; the winner pulses and everyone's route is traced in.
+and replays **Dijkstra's algorithm** running on Ahmedabad's real road network as a wave of colored ink per friend.
+Where the inks overlap, venues darken; the winner pulses and everyone's route is traced in. The result shows each friend
+as a dot, as high as their drive is long, so level dots mean a fair spot.
 
 ```bash
 npm install
@@ -22,8 +23,10 @@ npm run build      # static site in dist/ (no backend)
 | Graph | `src/graph/graph.ts` | Whole baked city (or a padded crop around the group for live data) → CSR adjacency. Edge weight = length ÷ speed, speed from `maxspeed` (×0.75 for traffic) or per-class defaults; `oneway`, roundabouts and motorways respected. Homes and venues snap only onto the largest *strongly* connected component (Kosaraju), so no one lands in a one-way trap; the off-road gap to the snapped node is charged at `ACCESS_SPEED_KMH`. |
 | Dijkstra | `src/graph/dijkstra.ts`, `src/graph/heap.ts` | Hand-written binary heap with lazy deletion. Records settle order + time and parent pointers. One run per friend, in a Web Worker. |
 | Scoring | `src/scoring.ts` | Three fairness modes over the venue × friend travel-time matrix, limited to the chosen kind of place. Switching either only re-sorts, with no new graph search. Hand-picked places get a 3-minute head start (`PICK_HEAD_START`). |
-| Animation | `src/render/waveLayer.ts` | One MapLibre custom WebGL layer. Each road segment is an instanced quad carrying every friend's arrival time at both ends; the fragment shader reveals the wave where `arrival ≤ u_time`, with additive blending so overlapping friends mix toward white. |
+| Animation | `src/render/waveLayer.ts` | One MapLibre custom WebGL layer. Each road segment is an instanced quad carrying every friend's arrival time at both ends; the fragment shader reveals the wave where `arrival ≤ u_time`, printed onto the light map with multiply blending so overlapping friends mix like ink. `src/render/basemap.ts` repaints CARTO's light style to suit. |
 | Finale | `src/render/overlays.ts`, `src/render/show.ts` | Dim → winner pulse → routes traced from parent pointers, synchronized to travel time → result card. Every place shows its name as you zoom in; tap one to meet there instead. |
+| Result | `src/ui/result.ts`, `src/ui/tripChart.ts` | Dot height = minutes, measured from zero, so the picture can't exaggerate. Re-ranking glides the dots to their new heights. |
+| Phone sheets | `src/ui/sheet.ts` | The panels are draggable bottom sheets with fixed stops; on wide or short screens they are plain cards beside the map. |
 | Sharing | `src/share.ts` | `#m=max&k=cafe&f=Name@lat,lon&…&p=Place@lat,lon` (4-decimal coords ≈ 11 m). Opening a link replays the result with the place that was shared, even if the list has changed since. |
 
 ### Fairness modes

@@ -5,18 +5,22 @@ import maplibregl, {
 } from 'maplibre-gl';
 import type { WaveLayer } from './waveLayer.ts';
 import type { VenueResult } from '../worker/protocol.ts';
+import { HAZE, INK } from './basemap.ts';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 export function installLayers(map: MLMap, waves: WaveLayer): void {
-  // Insert under the basemap's labels so street names stay readable over the glow.
-  const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  // Insert under the basemap's labels so street names stay readable over the ink, but above
+  // every road: the light style has a stray water label below them.
+  const base = map.getStyle().layers;
+  const lastRoad = base.map((l) => l.type !== 'symbol').lastIndexOf(true);
+  const firstSymbol = base.slice(lastRoad + 1).find((l) => l.type === 'symbol')?.id;
 
   map.addSource('dimmer', {
     type: 'geojson',
     data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } },
   });
-  map.addLayer({ id: 'dimmer', type: 'fill', source: 'dimmer', paint: { 'fill-color': '#020205', 'fill-opacity': 0 } }, firstSymbol);
+  map.addLayer({ id: 'dimmer', type: 'fill', source: 'dimmer', paint: { 'fill-color': HAZE, 'fill-opacity': 0 } }, firstSymbol);
   map.addLayer(waves, firstSymbol);
 
   map.addSource('venues', { type: 'geojson', data: EMPTY });
@@ -25,10 +29,9 @@ export function installLayers(map: MLMap, waves: WaveLayer): void {
     id: 'venues', type: 'circle', source: 'venues',
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', lit, 2.2, 1.0], 15, ['case', lit, 5, 3.5]],
-      'circle-color': ['case', lit, ['case', ['get', 'pick'], '#ffd166', '#fff1c2'], '#aab0c4'],
+      'circle-color': ['case', lit, ['case', ['get', 'pick'], INK, '#6f75a3'], '#8d97b5'],
       'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12, ['case', lit, 0.95, 0.28], 13, ['case', lit, 0.95, 0.85]],
-      'circle-stroke-color': '#07080c', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0, 13, 1],
-      'circle-blur': ['case', lit, 0.35, 0],
+      'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0, 13, 1],
     },
   });
 
@@ -47,7 +50,7 @@ export function installLayers(map: MLMap, waves: WaveLayer): void {
         // Where names collide, the better-ranked place keeps its label.
         'symbol-sort-key': ['get', 'rank'],
       },
-      paint: { 'text-color': ['case', ['get', 'pick'], '#ffdf94', '#d5d9e6'], 'text-halo-color': '#07080c', 'text-halo-width': 1.5 },
+      paint: { 'text-color': ['case', ['get', 'pick'], INK, '#565b85'], 'text-halo-color': HAZE, 'text-halo-width': 1.6 },
     });
     // The winner's label is a DOM marker, which map text doesn't know to avoid. This invisible
     // copy, placed first because it is on top, keeps that space clear.
@@ -155,17 +158,15 @@ export class FriendMarkers {
       if (!m) {
         const el = document.createElement('div');
         el.className = 'fmarker';
-        el.innerHTML = '<span></span>';
+        el.innerHTML = '<span class="dot"></span>';
         m = new maplibregl.Marker({ element: el, draggable: true });
         m.on('dragend', () => { const p = m!.getLngLat(); this.onDrag(f.id, p.lat, p.lng); });
         m.setLngLat([f.lon, f.lat]).addTo(this.map);
         this.markers.set(f.id, m);
       }
       const el = m.getElement();
-      el.style.background = f.color;
-      el.style.color = f.color;
+      el.style.setProperty('--c', f.color);
       el.title = f.name;
-      (el.firstElementChild as HTMLElement).textContent = (f.name.trim()[0] ?? '?').toUpperCase();
       m.setLngLat([f.lon, f.lat]);
       m.setDraggable(draggable);
     }

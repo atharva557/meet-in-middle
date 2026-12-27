@@ -2,105 +2,122 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#07080c" />
+    <!-- resizes-content: on Android the keyboard shrinks the page, so the sheet stays above it -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- The map runs to the top edge, so the status bar matches it. The app is daylight only. -->
+    <meta name="theme-color" content="#e9eef2" />
+    <meta name="color-scheme" content="only light" />
     <meta name="description" content="Find the fairest place for your friends to meet in Ahmedabad, and watch Dijkstra's algorithm race across the real road network." />
     <title>Meet in the Middle · Ahmedabad</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='16' r='8' fill='%2322d3ee' fill-opacity='.8'/%3E%3Ccircle cx='22' cy='16' r='8' fill='%23f472b6' fill-opacity='.8'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/anek-gujarati/files/anek-gujarati-latin-wdth-normal.woff2" />
   </head>
   <body>
     <div id="map" aria-label="Map"></div>
 
-    <!-- Friend input -->
+    <!-- Friend input. data-drag marks what moves a sheet up and down on a phone (ui/sheet.ts). -->
     <section id="panel" class="sheet" aria-label="Friends">
-      <button class="sheet-grip" id="panel-grip" aria-label="Expand or collapse"></button>
-      <header class="brand">
-        <div class="brand-mark" aria-hidden="true"><i></i><i></i></div>
-        <div>
-          <h1>Meet in the Middle</h1>
-          <p class="sub">Ahmedabad · by car</p>
-        </div>
-      </header>
+      <div id="panel-head" class="sheet-head" data-drag>
+        <button class="sheet-grip" id="panel-grip" type="button"></button>
+        <header class="brand">
+          <h1 id="panel-title" tabindex="-1">Meet in the Middle</h1>
+          <p class="sub">Ahmedabad, by car</p>
+        </header>
+      </div>
       <div class="panel-body">
         <ol id="friend-list" class="friends"></ol>
         <div class="row-actions">
-          <button id="add-friend" class="ghost">+ Add friend</button>
-          <button id="demo" class="ghost subtle">Try a demo</button>
+          <button id="add-friend" class="quiet" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add friend</button>
+          <button id="demo" class="quiet muted" type="button">Try a demo</button>
         </div>
-        <fieldset class="modes">
-          <legend>Where to?</legend>
-          <div class="seg four" id="kind-seg" role="radiogroup" aria-label="Kind of place"></div>
-        </fieldset>
-        <fieldset class="modes">
-          <legend>What’s fair?</legend>
-          <div class="seg" id="mode-seg" role="radiogroup"></div>
-          <p class="mode-blurb" id="mode-blurb"></p>
-        </fieldset>
+        <h2 class="label" id="kind-label">Where to?</h2>
+        <div class="seg four" id="kind-seg" role="radiogroup" aria-labelledby="kind-label"></div>
+        <h2 class="label" id="mode-label">What’s fair?</h2>
+        <div class="seg" id="mode-seg" role="radiogroup" aria-labelledby="mode-label" aria-describedby="mode-blurb"></div>
+        <p class="blurb" id="mode-blurb"></p>
         <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. ★ places are picked by hand and get a 3-minute head start; the rest come from <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>. Check opening hours before you go. Travel times are estimates from road type and speed limits, not live traffic.</p>
       </div>
       <footer class="panel-foot">
         <p id="panel-error" class="error" role="alert" hidden></p>
         <p id="go-hint" class="go-hint" hidden></p>
-        <button id="go" class="primary" disabled>Find the fair middle</button>
+        <button id="go" class="primary" type="button" disabled>Find the fair middle</button>
       </footer>
     </section>
 
     <!-- Pin-drop hint -->
-    <div id="pin-hint" class="toast" hidden>Tap the map to place <b></b> <button class="link" id="pin-cancel">Cancel</button></div>
+    <div id="pin-hint" class="toast" hidden><span>Tap the map to place <b></b></span><button class="soft" id="pin-cancel" type="button">Cancel</button></div>
 
-    <!-- Loading -->
-    <div id="loading" class="toast loading" hidden><span class="spinner" aria-hidden="true"></span><span id="loading-text">Loading…</span></div>
+    <!-- Loading: a wave spreading from a dot, as on the map -->
+    <div id="loading" class="toast loading" hidden>
+      <span class="spread" aria-hidden="true"><i></i><i></i></span>
+      <span id="loading-text">Loading…</span>
+    </div>
 
     <!-- Animation HUD -->
     <div id="hud" class="hud" hidden>
       <div class="hud-main">
         <div class="clock"><span id="hud-time">0</span><small>min</small></div>
-        <div class="hud-count"><b id="hud-nodes">0</b> road nodes<br />settled by Dijkstra</div>
+        <div class="hud-count"><b id="hud-nodes">0</b> junctions<br />reached by Dijkstra</div>
       </div>
       <ul class="hud-legend" id="hud-legend" aria-label="Who is which color"></ul>
     </div>
 
-    <!-- Playback controls -->
+    <!-- Playback controls. Once the result is in, only Edit and Replay are left. -->
     <div id="controls" class="controls" hidden>
-      <button id="btn-edit" class="icon" title="Edit friends" aria-label="Edit friends">
-        <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /></svg>
+      <button id="btn-edit" class="round" type="button" title="Edit friends" aria-label="Edit friends">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /></svg>
       </button>
-      <button id="btn-replay" class="icon" title="Replay" aria-label="Replay">
-        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" /></svg>
+      <button id="btn-replay" class="round" type="button" title="Replay" aria-label="Replay">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" /></svg>
       </button>
       <label class="speed">
         <span class="sr">Speed</span>
         <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1" />
         <output id="speed-out">1×</output>
       </label>
-      <button id="btn-skip" class="icon" title="Skip to result" aria-label="Skip to result">
-        <svg viewBox="0 0 24 24"><path d="M5 5l8 7-8 7V5Zm9 0h3v14h-3" /></svg>
+      <button id="btn-skip" class="round" type="button" title="Skip to result" aria-label="Skip to result">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l8 7-8 7V5Zm12 0v14" /></svg>
       </button>
     </div>
 
     <!-- Result -->
     <section id="result" class="sheet result" aria-label="Result" hidden>
-      <button class="sheet-grip" id="result-grip" aria-label="Expand or collapse"></button>
-      <div class="result-head">
-        <p class="eyebrow" id="r-kind">Meet at</p>
-        <h2 id="r-name">—</h2>
-        <p class="r-summary" id="r-summary"></p>
-      </div>
-      <div class="result-body" id="r-body">
-        <ul class="trips" id="r-trips"></ul>
-        <div class="seg small four" id="r-kind-seg" role="radiogroup" aria-label="Kind of place"></div>
-        <p class="r-note" id="r-note" hidden></p>
-        <div class="seg small" id="r-mode-seg" role="radiogroup" aria-label="Fairness mode"></div>
-        <p class="mode-blurb" id="r-mode-blurb"></p>
-        <div id="r-alts" class="alts"></div>
+      <button class="sheet-grip" id="result-grip" type="button" data-drag></button>
+      <!-- Read out answer first; the chart is drawn above it (order: -1 in styles.css). -->
+      <div class="result-lead" data-drag>
+        <div class="result-head">
+          <h2 id="r-name" tabindex="-1"></h2>
+          <p class="kind" id="r-kind"></p>
+          <p class="r-summary" id="r-summary"></p>
+          <p class="r-note" id="r-note" hidden></p>
+        </div>
+        <div class="chart" id="r-chart">
+          <svg id="r-lines" class="lines" aria-hidden="true"></svg>
+          <ul class="trips" id="r-trips" aria-label="Everyone’s drive"></ul>
+        </div>
       </div>
       <div class="result-actions">
-        <button id="r-share" class="primary">Share result</button>
-        <a id="r-maps" class="ghost" target="_blank" rel="noopener">Open in Maps</a>
+        <button id="r-share" class="primary" type="button">Share result</button>
+        <a id="r-maps" class="soft" target="_blank" rel="noopener">Open in Maps</a>
+      </div>
+      <button id="r-more" class="quiet more" type="button"><span class="closed">More places and options</span><span class="opened">Show less</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg></button>
+      <div class="result-body" id="r-body">
+        <h3 class="label" id="r-kind-label">Where to?</h3>
+        <div class="seg four" id="r-kind-seg" role="radiogroup" aria-labelledby="r-kind-label"></div>
+        <h3 class="label" id="r-mode-label">What’s fair?</h3>
+        <div class="seg" id="r-mode-seg" role="radiogroup" aria-labelledby="r-mode-label" aria-describedby="r-mode-blurb"></div>
+        <p class="blurb" id="r-mode-blurb"></p>
+        <h3 class="label" id="r-alts-title">Also good, or tap any place on the map</h3>
+        <ul id="r-alts" class="alts" aria-labelledby="r-alts-title"></ul>
       </div>
     </section>
 
-    <div id="snack" class="snack" role="status" hidden></div>
+    <div id="snack" class="snack" hidden></div>
+    <!-- Always present, so screen readers notice when its text changes (see ui/announce.ts) -->
+    <p id="announce" class="sr" role="status"></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

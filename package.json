@@ -13,6 +13,7 @@
     "bake-city": "node scripts/bake-city.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anek-gujarati": "^6.0.0",
     "maplibre-gl": "^4.7.1"
   },
   "devDependencies": {

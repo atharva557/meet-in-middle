@@ -1,4 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
+import '@fontsource-variable/anek-gujarati/wdth.css';
 import './styles.css';
 import maplibregl from 'maplibre-gl';
 import {
@@ -6,6 +7,8 @@ import {
 } from './config.ts';
 import { Panel, type Friend } from './ui/panel.ts';
 import { ResultCard } from './ui/result.ts';
+import { announce } from './ui/announce.ts';
+import { hasSideCards, isDesktop, isShort, reducedMotion } from './ui/layout.ts';
 import { reverseLabel } from './geo/geocode.ts';
 import { FILTERS, distinctSpots, matchesFilter, rankVenues, type Mode, type PlaceFilter } from './scoring.ts';
 import { decodeState, encodeState, type Spot } from './share.ts';
@@ -15,12 +18,11 @@ import { WaveLayer, SEG_STRIDE, hexToRgb, toMercator, type Route } from './rende
 import {
   FriendMarkers, VenueLights, WinnerMarker, installLayers, setDim,
 } from './render/overlays.ts';
+import { PLAIN_STYLE, daylight } from './render/basemap.ts';
 import { FINALE_MS, Show, easeInOut, easeOut } from './render/show.ts';
 import type { ComputeRequest, ComputeResult, WorkerMessage } from './worker/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const isDesktop = () => window.matchMedia('(min-width: 900px)').matches;
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- state
 
@@ -54,7 +56,6 @@ let run: Run | null = null;
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: BASEMAP_STYLE,
   center: CITY.center,
   zoom: CITY.zoom,
   attributionControl: false,
@@ -62,10 +63,12 @@ const map = new maplibregl.Map({
   pitchWithRotate: false,
   fadeDuration: 0,
 });
+map.setStyle(BASEMAP_STYLE, { transformStyle: (_, style) => daylight(style) });
 map.touchZoomRotate.disableRotation();
 // On phones the bottom sheet covers ~60% of the screen: start with the city centre in the visible strip.
-if (!isDesktop()) map.panBy([0, window.innerHeight * 0.3], { duration: 0 });
-map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+if (!hasSideCards()) map.panBy([0, window.innerHeight * 0.3], { duration: 0 });
+// styles.css moves this to the bottom right where the panels sit beside the map.
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 
 const waves = new WaveLayer();
 const venueLights = new VenueLights(map);
@@ -91,7 +94,7 @@ const mapReady = new Promise<void>((resolve) => map.once('style.load', () => {
 const basemapTimer = window.setTimeout(() => {
   if (styleLoaded) return;
   console.warn('Basemap did not load; using a plain background.');
-  map.setStyle({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0c12' } }] });
+  map.setStyle(PLAIN_STYLE);
 }, 12_000);
 void mapReady.then(() => clearTimeout(basemapTimer));
 
@@ -104,10 +107,7 @@ const panel = new Panel({
   onMode: setMode,
   onFilter: setFilter,
   onDemo: loadDemo,
-  onReset() {
-    history.replaceState(null, '', location.pathname + location.search);
-    location.reload();
-  },
+  onReset: startOver,
   onPlaced(id, how) {
     const f = panel.friends.find((x) => x.id === id);
     if (how === 'gps' && f?.lat !== undefined) void labelPin(id, f.lat, f.lon!);
@@ -183,32 +183,49 @@ function findPlace(venues: ComputeResult['venues'], p: Spot): number {
   return best;
 }
 
+/** Map credits fold into their (i) button, as they do once you move the map: they'd sit under our messages. */
+function foldCredits(): void {
+  document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+}
+// They unfold by themselves when the map's sources arrive, which on a slow connection is mid-show.
+map.on('sourcedata', (e) => { if (e.sourceDataType === 'metadata' && phase !== 'edit') foldCredits(); });
+
 // Pin-drop mode: next map click places the selected friend.
 function setPicking(id: number | null): void {
   panel.pickingId = id;
   document.body.classList.toggle('picking', id !== null);
   const f = panel.friends.find((x) => x.id === id);
   $('pin-hint').hidden = !f;
-  if (f) ($('pin-hint').querySelector('b') as HTMLElement).textContent = f.name;
-  if (!isDesktop()) $('panel').classList.toggle('collapsed', id !== null);
+  if (f) {
+    ($('pin-hint').querySelector('b') as HTMLElement).textContent = f.name;
+    foldCredits();
+  }
+  if (!hasSideCards()) {
+    panel.sheet.go(f ? 'collapsed' : 'full');
+    if (f) $('pin-cancel').focus(); // the pin button is sliding out of reach
+  }
   panel.render();
 }
-$('pin-cancel').onclick = () => setPicking(null);
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && panel.pickingId !== null) setPicking(null);
-});
+function cancelPicking(): void {
+  const id = panel.pickingId;
+  if (id === null) return;
+  setPicking(null);
+  panel.focusPin(id);
+}
+$('pin-cancel').onclick = cancelPicking;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelPicking(); });
 
 /**
  * After a search or GPS placement, frame everyone placed so far: the new pin may be
  * off screen (or under the sheet), and seeing the group take shape is reassuring.
- * Not after a map tap or drag: the user is already looking right at that spot.
+ * Not after a drag, or a tap with the panel beside the map: the user is looking right at that spot.
  */
 function frameFriends(): void {
   const pts = panel.located();
   if (!pts.length) return;
   const b = new maplibregl.LngLatBounds([pts[0].lon!, pts[0].lat!], [pts[0].lon!, pts[0].lat!]);
   pts.forEach((p) => b.extend([p.lon!, p.lat!]));
-  map.fitBounds(b, { padding: cameraPadding(true), maxZoom: 13.5, duration: reducedMotion ? 0 : 800 });
+  map.fitBounds(b, { padding: cameraPadding('edit'), maxZoom: 13.5, duration: reducedMotion ? 0 : 800 });
 }
 map.on('click', (e) => {
   if (panel.pickingId === null) {
@@ -222,6 +239,7 @@ map.on('click', (e) => {
   panel.setLocation(id, e.lngLat.lat, e.lngLat.lng, 'Pinned on map');
   labelPin(id, e.lngLat.lat, e.lngLat.lng);
   friendsChanged();
+  if (!hasSideCards()) frameFriends(); // the sheet is coming back up over that spot
 });
 
 map.on('mousemove', (e) => {
@@ -234,8 +252,6 @@ async function labelPin(id: number, lat: number, lon: number): Promise<void> {
   if (name && f && f.lat === lat && f.lon === lon) { f.label = `Near ${name}`; panel.render(); }
 }
 
-$('panel-grip').onclick = () => $('panel').classList.toggle('collapsed');
-
 function loadDemo(): void {
   panel.clear();
   panel.add({ name: 'Aarav', lat: 23.0216, lon: 72.4712, label: 'South Bopal' });
@@ -246,10 +262,39 @@ function loadDemo(): void {
   void start();
 }
 
+/** Clears the group and the map. One tap, right next to "Add friend", so it can be taken back. */
+function startOver(): void {
+  const before = { friends: panel.friends.map((f) => ({ ...f })), mode, filter };
+  const refill = (friends: Partial<Friend>[], m: Mode, k: PlaceFilter) => {
+    panel.clear();
+    friends.forEach((f) => panel.add(f));
+    setMode(m);
+    setFilter(k);
+    panel.render();
+    friendsChanged();
+    updateHash(panel.located() as Located[]);
+  };
+  setPicking(null);
+  if (run) {
+    run = null;
+    waves.clear();
+    venueLights.set([], []);
+    winner.hide();
+    setDim(map, 0);
+  }
+  refill([{ name: 'You' }, {}], 'max', 'any');
+  history.replaceState(null, '', location.pathname + location.search);
+  snack('Cleared. Ready for a new group.', {
+    label: 'Undo',
+    run() { refill(before.friends, before.mode, before.filter); frameFriends(); },
+  });
+}
+
 // ---------------------------------------------------------------- phases
 
 function setPhase(p: Phase): void {
   phase = p;
+  if (p !== 'edit') foldCredits();
   $('panel').classList.toggle('away', p === 'show' || p === 'result');
   $('loading').hidden = p !== 'loading';
   $('controls').hidden = !(p === 'show' || p === 'result');
@@ -258,6 +303,11 @@ function setPhase(p: Phase): void {
   venueLights.showNames(p === 'result');
   panel.setBusy(p === 'loading');
   markers.sync(panel.friends, p === 'edit' || p === 'result');
+}
+
+function setLoadingText(text: string): void {
+  $('loading-text').textContent = text;
+  announce(text);
 }
 
 /** Jump to the end, even if the waves haven't started yet (camera still flying). */
@@ -271,9 +321,11 @@ $('btn-edit').onclick = () => {
   skipToResult();
   card.hide();
   setPhase('edit');
-  $('panel').classList.remove('collapsed');
+  panel.sheet.go('full');
+  if (!userMovedCamera) frameFriends(); // the panel just slid over some of them
+  $('panel-title').focus({ preventScroll: true }); // the button that was pressed is gone
 };
-$('btn-replay').onclick = () => run && play();
+$('btn-replay').onclick = () => play(false);
 $('btn-skip').onclick = skipToResult;
 const speedIn = $<HTMLInputElement>('speed');
 speedIn.oninput = () => {
@@ -289,7 +341,7 @@ let pending: { id: number; resolve: (m: WorkerMessage) => void } | null = null;
 worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
   const msg = e.data;
   if (!pending || msg.id !== pending.id) return; // stale response
-  if (msg.type === 'progress') { $('loading-text').textContent = msg.stage; return; }
+  if (msg.type === 'progress') { setLoadingText(msg.stage); return; }
   pending.resolve(msg);
   pending = null;
 };
@@ -321,6 +373,7 @@ async function start(): Promise<void> {
   const people = panel.located().map((f) => ({ ...f })) as Located[];
   if (people.length < MIN_FRIENDS) { panel.setError('Add at least two friends with a location.'); return; }
   setPicking(null);
+  $('snack').hidden = true; // an old "Undo" must not swap the group mid-run
 
   // Size check: the friends' bounding box must fit in MAX_SPAN_KM.
   const s = Math.min(...people.map((f) => f.lat)), n = Math.max(...people.map((f) => f.lat));
@@ -328,6 +381,7 @@ async function start(): Promise<void> {
   const spanNS = kmBetween(s, w, n, w), spanEW = kmBetween(s, w, s, e);
   if (Math.max(spanNS, spanEW) > MAX_SPAN_KM) {
     panel.setError(`Your group is spread across ${Math.round(Math.max(spanNS, spanEW))} km. This version handles groups within ${MAX_SPAN_KM} km of each other (one city). Move a pin closer.`);
+    frameFriends(); // so there's a pin to move
     return;
   }
 
@@ -349,9 +403,9 @@ async function start(): Promise<void> {
   }
 
   setPhase('loading');
-  $('loading-text').textContent = 'Preparing…';
+  setLoadingText('Preparing…');
   // Show everyone while the roads load.
-  map.fitBounds([[w, s], [e, n]], { padding: cameraPadding(true), duration: reducedMotion ? 0 : 700, maxZoom: 14 });
+  map.fitBounds([[w, s], [e, n]], { padding: cameraPadding('edit'), duration: reducedMotion ? 0 : 700, maxZoom: 14 });
   // Route in the worker while the basemap is still loading.
   const [msg] = await Promise.all([
     compute({
@@ -359,7 +413,7 @@ async function start(): Promise<void> {
       region,
       bakedUrl: new URL(`data/${CITY.id}.bin`, document.baseURI).href,
     }).then((m) => {
-      if (!styleLoaded) $('loading-text').textContent = 'Loading the map…';
+      if (!styleLoaded) setLoadingText('Loading the map…');
       return m;
     }),
     mapReady,
@@ -465,7 +519,7 @@ function applyChoice(refresh = true): void {
   if (phase === 'show') { show.retarget(run.tEnd); return; }
   if (phase === 'result') {
     venueLights.update(run.tEnd);
-    waves.time = Math.max(waves.time, run.tEnd);
+    waves.time = run.tEnd; // back down too: a nearer place needs less of the map inked
     waves.routeTime = ROUTES_COMPLETE;
     winner.show(v);
     showCard();
@@ -487,28 +541,52 @@ function showCard(): void {
   });
 }
 
+/** The show is over: bring in the card, and take keyboard and screen reader users to it. */
+function revealResult(): void {
+  if (!run) return;
+  setPhase('result');
+  showCard();
+  // Someone panning the map by keyboard keeps their place.
+  if (document.activeElement === map.getCanvas()) announce(`Result: ${run.res.venues[run.chosen].name}`);
+  else card.focusHeading();
+}
+
 // ---------------------------------------------------------------- animation
 
 /**
- * Keeps the framed area clear of whichever UI is on screen: the friends panel while
- * editing/loading; otherwise the HUD on top and the result card on the side or bottom.
- * On phones the playback pill floats just above the result sheet, so clear it too
- * (it's ~52px tall, 12px above the sheet), or a home pin can end up underneath it.
+ * Keeps the framed area clear of whichever UI is on screen: the friends panel while editing
+ * or loading; the clock and playback bar during the show; then the result, at the side or bottom.
  */
-function cameraPadding(panelOpen = false) {
-  const h = window.innerHeight;
-  if (isDesktop()) return panelOpen ? { top: 80, bottom: 80, left: 440, right: 80 } : { top: 120, bottom: 90, left: 80, right: 420 };
-  return panelOpen
-    ? { top: 60, bottom: Math.min(0.72 * h, 640) + 20, left: 30, right: 30 }
-    : { top: 140, bottom: Math.min(0.46 * h, 420) + 84, left: 30, right: 30 };
+function cameraPadding(during: 'edit' | 'show' | 'result') {
+  const h = window.innerHeight, panelOpen = during === 'edit';
+  if (isShort()) {
+    // The card's width (--card-w in styles.css) plus its margin, a notch and some air.
+    const card = Math.min(340, 0.46 * window.innerWidth) + 72;
+    return panelOpen ? { top: 56, bottom: 40, left: card, right: 44 }
+      : during === 'show' ? { top: 135, bottom: 50, left: 60, right: 60 }
+      : { top: 60, bottom: 50, left: 44, right: card };
+  }
+  // The result isn't up yet, so the waves get the whole screen. Extra on top: the camera
+  // pushes in as they run (DRIFT_ZOOM), which would slide a friend under the clock.
+  if (isDesktop()) {
+    return panelOpen ? { top: 90, bottom: 80, left: 470, right: 90 }
+      : during === 'show' ? { top: 215, bottom: 130, left: 140, right: 140 }
+      : { top: 90, bottom: 100, left: 90, right: 490 };
+  }
+  if (during === 'show') return { top: 175, bottom: 130, left: 58, right: 58 };
+  const top = panelOpen ? 60 : 90;
+  const sheet = panelOpen ? panel.sheet.visible : card.el.hidden ? RESULT_SHEET_PX : card.sheet.visible;
+  return { top, bottom: Math.max(0, Math.min(sheet + 40, h - top - 90)), left: 38, right: 38 };
 }
+/** How much of the result sheet shows on a phone at first ("peek" in ui/result.ts), before it can be measured. */
+const RESULT_SHEET_PX = 420;
 
-/** Who is which color, for the HUD. The pins only carry initials. */
+/** Who is which color, for the HUD: on the map they are plain dots. */
 function renderLegend(people: Run['people']): void {
   $('hud-legend').replaceChildren(...people.map((p) => {
     const li = document.createElement('li');
-    li.style.color = p.color;
-    li.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="nm"></span>';
+    li.style.setProperty('--c', p.color);
+    li.innerHTML = '<span class="dot"></span><span class="nm"></span>';
     (li.lastElementChild as HTMLElement).textContent = p.name;
     return li;
   }));
@@ -532,7 +610,20 @@ let drift: { z0: number; c0: maplibregl.MercatorCoordinate; at: maplibregl.Merca
 let userMovedCamera = false;
 map.on('movestart', (e) => { if ((e as { originalEvent?: Event }).originalEvent) { drift = null; userMovedCamera = true; } });
 
-function play(): void {
+// Turning the phone swaps the sheet for a side card: frame everyone again around whichever it is.
+let wasShort = isShort();
+map.on('resize', () => {
+  if (isShort() === wasShort) return;
+  wasShort = !wasShort;
+  if (phase === 'edit') frameFriends();
+  if (run && phase === 'result' && !userMovedCamera) map.fitBounds(showBounds(run), { padding: cameraPadding('result'), maxZoom: 15, duration: 0 });
+});
+
+/**
+ * Plays the show from the top. With reduced motion a new result appears straight away,
+ * without the waves; they still play if someone asks for them with Replay.
+ */
+function play(instant = reducedMotion): void {
   if (!run) return;
   const r = run;
   renderLegend(r.people);
@@ -549,7 +640,7 @@ function play(): void {
 
   const fly = reducedMotion ? 0 : 900;
   const bounds = showBounds(r);
-  const padding = cameraPadding();
+  const padding = cameraPadding('show');
   map.fitBounds(bounds, { padding, duration: fly, maxZoom: 15 });
   // Drift starts from where the fly *ends*, not wherever the camera is when the timer fires.
   const target = map.cameraForBounds(bounds, { padding, maxZoom: 15 });
@@ -557,6 +648,7 @@ function play(): void {
   // Let the camera settle before the waves start; a replay cancels a pending start.
   show.stop();
   clearTimeout(startTimer);
+  if (instant) { skipToResult(); return; }
   startTimer = window.setTimeout(() => {
     if (run !== r) return;
     const v = r.res.venues[r.chosen];
@@ -612,23 +704,24 @@ const show = new Show({
       drift = null;
       if (!userMovedCamera) {
         map.fitBounds(showBounds(run), {
-          padding: cameraPadding(), maxZoom: 15,
+          padding: cameraPadding('result'), maxZoom: 15,
           duration: reducedMotion || ms >= FINALE_MS ? 0 : 1800, easing: easeInOut,
         });
       }
     }
     const d = easeOut(ms / 900);
-    waves.intensity = 1 - 0.8 * d;
-    setDim(map, 0.5 * d);
+    // Five overlapping inks get muddy: the more friends, the paler the wash left behind.
+    waves.intensity = 1 - (run.people.length > 3 ? 0.73 : 0.64) * d;
+    setDim(map, 0.35 * d);
     if (ms >= 200 && !winnerShown) { winner.show(run.res.venues[run.chosen]); winnerShown = true; }
     const p = easeInOut((ms - 250) / 1850);
     const tMax = Math.max(...run.routes.map((r) => r.times[r.times.length - 1]));
     waves.routeTime = p >= 1 ? ROUTES_COMPLETE : p * tMax;
-    if (ms >= 1100 && !cardShown) { setPhase('result'); showCard(); cardShown = true; }
+    if (ms >= 1100 && !cardShown) { cardShown = true; revealResult(); }
     map.triggerRepaint();
   },
   done() {
-    if (phase === 'show') { setPhase('result'); showCard(); }
+    if (phase === 'show') revealResult();
     map.triggerRepaint();
   },
 });
@@ -658,12 +751,25 @@ async function share(): Promise<void> {
 }
 
 let snackTimer = 0;
-function snack(text: string): void {
+function snack(text: string, action?: { label: string; run(): void }): void {
   const el = $('snack');
   el.textContent = text;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = action.label;
+    b.onclick = () => { el.hidden = true; action.run(); };
+    el.append(b);
+  }
   el.hidden = false;
+  announce(action ? `${text} ${action.label} available.` : text);
   clearTimeout(snackTimer);
-  snackTimer = window.setTimeout(() => (el.hidden = true), 2800);
+  // Someone reaching for the button shouldn't have it vanish under them.
+  const close = () => {
+    if (el.matches(':focus-within, :hover')) snackTimer = window.setTimeout(close, 1500);
+    else el.hidden = true;
+  };
+  snackTimer = window.setTimeout(close, action ? 7000 : 2800);
 }
 
 // ---------------------------------------------------------------- boot

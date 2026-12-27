@@ -55,7 +55,8 @@ export const MAXSPEED_FACTOR = 0.75;
 /** Relative line width per road class in the wave animation. */
 export const CLASS_WIDTH = [2.1, 1.9, 1.7, 1.45, 1.2, 0.95, 0.85, 0.75];
 
-export const FRIEND_COLORS = ['#22d3ee', '#f472b6', '#facc15', '#a3e635', '#a78bfa'];
+/** One per friend. They mix like ink where waves overlap. */
+export const FRIEND_COLORS = ['#00aec4', '#ff4596', '#ffb800', '#58b92b', '#9a78ff'];
 export const MIN_FRIENDS = 2;
 export const MAX_FRIENDS = 5;
 
@@ -74,7 +75,7 @@ export const SNAP_VENUE_M = 200;
  */
 export const ACCESS_SPEED_KMH = 10;
 
-export const BASEMAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+export const BASEMAP_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
 
 export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',

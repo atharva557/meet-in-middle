@@ -5,14 +5,16 @@
 // and compares it to `u_time`, so the GPU animates the whole network and JS only
 // advances one number per frame.
 //
-// For a clean look, each friend is rendered in two steps:
-//   1. into an offscreen texture with MAX blending, so overlapping segment ends
-//      (every OSM node is a joint) never double up into bright beads;
-//   2. composited onto the map with SCREEN blending plus a mipmap-based glow,
-//      so different friends mix toward white without blowing out.
+// The map is pale, so the waves are ink on paper rather than light in the dark. Each
+// friend is rendered in two steps:
+//   1. how much ink lies on each pixel, into an offscreen texture with MAX blending, so
+//      overlapping segment ends (every OSM node is a joint) never double up into dark beads;
+//   2. printed onto the map in their color with MULTIPLY blending, plus a mipmap-based
+//      bleed, so where two friends overlap their colors mix the way ink does.
 // Routes are drawn by the same segment shader straight onto the map, revealed
 // per pixel by `routeTime`, so they trace smoothly without touching GeoJSON.
 import type { CustomLayerInterface, Map as MLMap } from 'maplibre-gl';
+import { HAZE, INK } from './basemap.ts';
 
 /** Floats per segment instance: ax, ay, bx, by, costAB, costBA, widthScale. */
 export const SEG_STRIDE = 7;
@@ -72,11 +74,11 @@ void main() {
 
 const SEG_FRAG = `
 precision highp float;
-uniform vec3 u_color;
+uniform vec3 u_color;  // routes only: waves get their color when printed
 uniform float u_time;  // simulation clock, seconds of driving
-uniform float u_fade;  // how long the bright head lingers, seconds
+uniform float u_fade;  // how long the wet head lingers, seconds
 uniform float u_soft;  // fade-in ramp at the very front, seconds
-uniform float u_mode;  // 0 wave, 1 route glow, 2 route casing, 3 route core
+uniform float u_mode;  // 0 wave, 1 solid line (routes)
 varying vec2 v_pos;
 varying float v_len;
 varying float v_hw;
@@ -96,22 +98,15 @@ void main() {
   if (age < 0.0) discard;
 
   float lead = smoothstep(0.0, u_soft, age);   // soft leading edge
-  float head = exp(-age / u_fade);             // bright, white-hot wave front
+  float head = exp(-age / u_fade);             // freshly laid ink at the wave front
   float edge = clamp(v_hw - dist, 0.0, 1.0);   // 1px anti-aliased edge
 
+  float ink = edge * lead;
   if (u_mode < 0.5) {
-    vec3 c = u_color * (0.42 + 0.8 * head) + vec3(0.55) * head * head;
-    gl_FragColor = vec4(min(c, vec3(1.0)) * edge * v_cov * lead, 1.0);
-  } else if (u_mode < 1.5) {
-    // Soft halo; MAX-blended so halos of neighbouring segments never stack up.
-    float r = dist / v_hw;
-    gl_FragColor = vec4(u_color * exp(-3.0 * r * r) * 0.5 * lead, 0.0);
-  } else if (u_mode < 2.5) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 0.85 * edge * lead);
+    // r: the coat that stays behind. g: a second coat, only at the front.
+    gl_FragColor = vec4(v_cov * ink * (0.5 + 0.5 * head), v_cov * ink * head * head, 0.0, 1.0);
   } else {
-    // Slightly luminous core so it reads as the brightest part; white-hot at the tip.
-    vec3 c = mix(u_color, vec3(1.0), 0.22 + 0.7 * head);
-    gl_FragColor = vec4(c * edge * lead, edge * lead);
+    gl_FragColor = vec4(u_color * ink, ink);
   }
 }`;
 
@@ -121,26 +116,29 @@ attribute vec2 a_pos;
 varying vec2 v_uv;
 void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`;
 
-// Glow = a few taps from blurry mip levels (cheap bloom); composited with SCREEN.
+// Bleed = a few taps from blurry mip levels, so lines sit in the paper instead of on it.
 const COMP_FRAG = `
 precision mediump float;
 uniform sampler2D u_tex;
+uniform vec3 u_ink;
 uniform vec2 u_texel;
 uniform float u_opacity;
-uniform float u_glow;
+uniform float u_bleed;
 varying vec2 v_uv;
 void main() {
-  vec3 c = texture2D(u_tex, v_uv).rgb;
-  if (u_glow > 0.0) {
+  vec2 c = texture2D(u_tex, v_uv).rg;
+  float coat = c.r;
+  if (u_bleed > 0.0) {
     vec2 o = u_texel * 5.0;
-    vec3 g = texture2D(u_tex, v_uv, 2.0).rgb * 0.45
-      + (texture2D(u_tex, v_uv + vec2(o.x, o.y), 3.5).rgb
-       + texture2D(u_tex, v_uv + vec2(-o.x, o.y), 3.5).rgb
-       + texture2D(u_tex, v_uv + vec2(o.x, -o.y), 3.5).rgb
-       + texture2D(u_tex, v_uv + vec2(-o.x, -o.y), 3.5).rgb) * 0.16;
-    c += g * u_glow;
+    coat += u_bleed * (texture2D(u_tex, v_uv, 2.0).r * 0.45
+      + (texture2D(u_tex, v_uv + vec2(o.x, o.y), 3.5).r
+       + texture2D(u_tex, v_uv + vec2(-o.x, o.y), 3.5).r
+       + texture2D(u_tex, v_uv + vec2(o.x, -o.y), 3.5).r
+       + texture2D(u_tex, v_uv + vec2(-o.x, -o.y), 3.5).r) * 0.16);
   }
-  gl_FragColor = vec4(min(c * u_opacity, vec3(1.0)), 0.0);
+  vec3 print = mix(vec3(1.0), u_ink, min(coat * u_opacity, 1.0));
+  print *= mix(vec3(1.0), u_ink, c.g * u_opacity * 0.85);
+  gl_FragColor = vec4(print, 1.0);
 }`;
 
 // ---------------------------------------------------------------- GL helpers
@@ -154,7 +152,7 @@ interface Api {
   vaoDelete(v: unknown): void;
   /** MAX blend equation, or null if unsupported. */
   max: number | null;
-  /** Mipmaps on non-power-of-two textures (needed for the glow). */
+  /** Mipmaps on non-power-of-two textures (needed for the bleed). */
   npotMips: boolean;
 }
 
@@ -207,6 +205,8 @@ function uniforms(gl: GL, prog: WebGLProgram, names: string[]) {
   return u;
 }
 
+const HALO = hexToRgb(HAZE), OUTLINE = hexToRgb(INK);
+
 interface Batch { vao: unknown; bufs: WebGLBuffer[]; count: number; color: [number, number, number] }
 
 // ---------------------------------------------------------------- layer
@@ -218,9 +218,9 @@ export class WaveLayer implements CustomLayerInterface {
 
   /** Wave clock, seconds of driving. */
   time = 0;
-  /** How long the bright head trails the wave front, seconds. */
+  /** How long the darker head trails the wave front, seconds. */
   fade = 90;
-  /** Wave brightness (lowered in the finale so routes stand out). */
+  /** Strength of the waves (lowered in the finale so routes stand out). */
   intensity = 1;
   /** Route clock: each route is drawn up to this driving time. */
   routeTime = 0;
@@ -254,7 +254,7 @@ export class WaveLayer implements CustomLayerInterface {
     this.segProg = program(gl, SEG_VERT, SEG_FRAG, ['a_quad', 'a_seg', 'a_cost', 'a_times']);
     this.su = uniforms(gl, this.segProg, ['u_matrix', 'u_viewport', 'u_width', 'u_minWidth', 'u_color', 'u_time', 'u_fade', 'u_soft', 'u_mode']);
     this.compProg = program(gl, COMP_VERT, COMP_FRAG, ['a_pos']);
-    this.cu = uniforms(gl, this.compProg, ['u_tex', 'u_texel', 'u_opacity', 'u_glow']);
+    this.cu = uniforms(gl, this.compProg, ['u_tex', 'u_ink', 'u_texel', 'u_opacity', 'u_bleed']);
 
     this.quadBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
@@ -422,8 +422,8 @@ export class WaveLayer implements CustomLayerInterface {
       gl.uniform1f(this.su.u_mode, mode);
     };
 
-    // ---- waves: per friend, offscreen with MAX, then SCREEN-composite with glow
-    const glow = api.npotMips ? 1 : 0;
+    // ---- waves: per friend, offscreen with MAX, then printed with MULTIPLY
+    const bleed = api.npotMips ? 0.32 : 0;
     for (const b of this.waves) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo!);
       gl.viewport(0, 0, fw, fh);
@@ -432,24 +432,24 @@ export class WaveLayer implements CustomLayerInterface {
       segUniforms(fw, fh, baseW * scale, 1.0 * scale * dpr, this.time, this.fade, 0);
       if (api.max !== null) gl.blendEquation(api.max);
       else { gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); }
-      gl.uniform3f(this.su.u_color, b.color[0], b.color[1], b.color[2]);
       api.vaoBind(b.vao);
       api.drawInst(gl.TRIANGLE_STRIP, 0, 4, b.count);
       api.vaoBind(null);
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.tex!);
-      if (glow) gl.generateMipmap(gl.TEXTURE_2D);
+      if (bleed) gl.generateMipmap(gl.TEXTURE_2D);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
       gl.viewport(vp[0], vp[1], vp[2], vp[3]);
       gl.useProgram(this.compProg!);
       gl.uniform1i(this.cu.u_tex, 0);
+      gl.uniform3f(this.cu.u_ink, b.color[0], b.color[1], b.color[2]);
       gl.uniform2f(this.cu.u_texel, 1 / fw, 1 / fh);
       gl.uniform1f(this.cu.u_opacity, this.intensity);
-      gl.uniform1f(this.cu.u_glow, glow * 0.9);
+      gl.uniform1f(this.cu.u_bleed, bleed);
       gl.blendEquation(gl.FUNC_ADD);
-      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ZERO, gl.ONE); // screen
+      gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE); // multiply
       api.vaoBind(this.compVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       api.vaoBind(null);
@@ -458,21 +458,14 @@ export class WaveLayer implements CustomLayerInterface {
     // ---- routes: drawn directly on the map, revealed per pixel by routeTime
     if (this.routes.length && this.routeTime > 0) {
       const rw = Math.min(5, Math.max(3.2, 0.8 * (zoom - 7))) * dpr;
-      // glow (MAX) → dark casing → core, each over all routes so cores stay on top
-      const passes: [number, number][] = [[1, rw * 4.5], [2, rw + 4 * dpr], [3, rw]];
-      for (const [mode, width] of passes) {
-        segUniforms(W, H, width, width, this.routeTime, 40, mode);
-        if (mode === 1 && api.max !== null) {
-          gl.blendEquation(api.max);
-        } else if (mode === 1) {
-          gl.blendEquation(gl.FUNC_ADD);
-          gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-        } else {
-          gl.blendEquation(gl.FUNC_ADD);
-          gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-        }
+      // Paper halo → ink outline → color, each over all routes so the colors stay on top.
+      const passes: [number, [number, number, number] | null][] = [[rw + 8 * dpr, HALO], [rw + 3.5 * dpr, OUTLINE], [rw, null]];
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      for (const [width, fixed] of passes) {
+        segUniforms(W, H, width, width, this.routeTime, 40, 1);
         for (const b of this.routes) {
-          gl.uniform3f(this.su.u_color, b.color[0], b.color[1], b.color[2]);
+          gl.uniform3f(this.su.u_color, ...(fixed ?? b.color));
           api.vaoBind(b.vao);
           api.drawInst(gl.TRIANGLE_STRIP, 0, 4, b.count);
         }
