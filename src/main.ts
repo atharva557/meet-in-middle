@@ -12,6 +12,7 @@ import { hasSideCards, isDesktop, isShort, reducedMotion } from './ui/layout.ts'
 import { reverseLabel } from './geo/geocode.ts';
 import { FILTERS, distinctSpots, matchesFilter, rankVenues, type Mode, type PlaceFilter } from './scoring.ts';
 import { decodeState, encodeState, type Spot } from './share.ts';
+import { count, countNewPerson } from './track.ts';
 import { pathTo } from './graph/dijkstra.ts';
 import { metersBetween } from './graph/graph.ts';
 import { WaveLayer, SEG_STRIDE, hexToRgb, toMercator, type Route } from './render/waveLayer.ts';
@@ -34,6 +35,8 @@ let mode: Mode = 'max';
 let filter: PlaceFilter = 'any';
 /** The place a shared link was sent for. Used for the first result, then the group is on its own. */
 let sharedPlace: Spot | null = null;
+/** The group a shared link was opened with (see locKey). */
+let sharedKey = '';
 
 /** Everything derived from one worker run. Mode and filter switches only re-rank (`rerank`). */
 interface Run {
@@ -252,11 +255,15 @@ async function labelPin(id: number, lat: number, lon: number): Promise<void> {
   if (name && f && f.lat === lat && f.lon === lon) { f.label = `Near ${name}`; panel.render(); }
 }
 
+const DEMO = [
+  { name: 'Aarav', lat: 23.0216, lon: 72.4712, label: 'South Bopal' },
+  { name: 'Diya', lat: 22.9990, lon: 72.6030, label: 'Maninagar' },
+  { name: 'Kabir', lat: 23.1085, lon: 72.5865, label: 'Chandkheda' },
+];
+
 function loadDemo(): void {
   panel.clear();
-  panel.add({ name: 'Aarav', lat: 23.0216, lon: 72.4712, label: 'South Bopal' });
-  panel.add({ name: 'Diya', lat: 22.9990, lon: 72.6030, label: 'Maninagar' });
-  panel.add({ name: 'Kabir', lat: 23.1085, lon: 72.5865, label: 'Chandkheda' });
+  DEMO.forEach((f) => panel.add(f));
   panel.render();
   friendsChanged();
   void start();
@@ -382,6 +389,7 @@ async function start(): Promise<void> {
   if (Math.max(spanNS, spanEW) > MAX_SPAN_KM) {
     panel.setError(`Your group is spread across ${Math.round(Math.max(spanNS, spanEW))} km. This version handles groups within ${MAX_SPAN_KM} km of each other (one city). Move a pin closer.`);
     frameFriends(); // so there's a pin to move
+    count('error/too-far-apart', 'Group too far apart');
     return;
   }
 
@@ -426,6 +434,7 @@ async function start(): Promise<void> {
   }
 
   if (msg.type === 'error') {
+    count(`error/${msg.code}`, `Search failed: ${msg.code}`);
     setPhase('edit');
     const who = msg.friendIndex !== undefined ? people[msg.friendIndex] : undefined;
     const live = who && panel.friends.find((f) => f.id === who.id);
@@ -546,10 +555,37 @@ function revealResult(): void {
   if (!run) return;
   setPhase('result');
   showCard();
+  countResult(run);
   // Someone panning the map by keyboard keeps their place.
   if (document.activeElement === map.getCanvas()) announce(`Result: ${run.res.venues[run.chosen].name}`);
   else card.focusHeading();
 }
+
+// ---------------------------------------------------------------- counting (see track.ts)
+
+const isDemo = (r: Run) => r.key === locKey(DEMO);
+const counted = new Set<string>();
+
+/** Counts each group once, when its result is on screen: not again for a replay or another mode. */
+function countResult(r: Run): void {
+  if (counted.has(r.key)) return;
+  counted.add(r.key);
+  if (isDemo(r)) return count('demo', 'Demo played');
+  // Opened from a link, or our own page refreshed: this meeting point was found before.
+  if (r.key === sharedKey) return;
+  count('found', 'Meeting point found');
+  // Outside the city, places come from OpenStreetMap: so few groups that a name could point to one.
+  if (r.res.source !== 'baked') return;
+  const v = r.res.venues[r.chosen];
+  const name = v.area ? `${v.name}, ${v.area}` : v.name;
+  count(`place/${v.kind}/${name}`, name);
+}
+
+// The place and each friend's drive open in Google Maps. Those links hold homes, so only the tap counts.
+card.el.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest('a[href^="https://www.google.com/maps/"]');
+  if (link && run && !isDemo(run)) count('open-in-maps', 'Opened in Google Maps');
+});
 
 // ---------------------------------------------------------------- animation
 
@@ -738,12 +774,16 @@ async function share(): Promise<void> {
   // Whoever opens the link would read "You" as themselves.
   const friends = run.people.map((p) => (p.name === 'You' ? { ...p, name: 'Friend 1' } : p));
   const url = location.href.split('#')[0] + encodeState({ mode, filter, friends, place: v });
+  const demo = isDemo(run);
+  const countShare = () => { if (!demo) count('share', 'Result shared'); };
   try {
     if (navigator.share && !isDesktop()) {
       await navigator.share({ title: 'Meet in the Middle', text: `Let's meet at ${v.name}`, url });
+      countShare();
       return;
     }
     await navigator.clipboard.writeText(url);
+    countShare();
     snack('Link copied. Anyone who opens it sees the same result.');
   } catch (err) {
     if ((err as Error).name !== 'AbortError') snack('Could not copy. Copy the address bar instead.');
@@ -793,6 +833,8 @@ panel.setFilter(filter);
 panel.render();
 friendsChanged();
 sharedPlace = shared?.place ?? null;
+if (shared) sharedKey = locKey(shared.friends);
+countNewPerson();
 if (shared && panel.located().length >= MIN_FRIENDS) void start();
 
 // Dev-only handle for inspecting frames (e.g. when rAF is throttled in a hidden tab).

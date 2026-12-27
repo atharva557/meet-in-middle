@@ -39,6 +39,7 @@
         <div class="seg" id="mode-seg" role="radiogroup" aria-labelledby="mode-label" aria-describedby="mode-blurb"></div>
         <p class="blurb" id="mode-blurb"></p>
         <p class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. ★ places are picked by hand and get a 3-minute head start; the rest come from <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>. Check opening hours before you go. Travel times are estimates from road type and speed limits, not live traffic.</p>
+        <p class="fine">We count visits and suggested places anonymously with <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener">GoatCounter</a>. It never gets your friends’ names or locations. Your browser remembers only that it has been here.</p>
       </div>
       <footer class="panel-foot">
         <p id="panel-error" class="error" role="alert" hidden></p>
@@ -118,6 +119,8 @@
     <div id="snack" class="snack" hidden></div>
     <!-- Always present, so screen readers notice when its text changes (see ui/announce.ts) -->
     <p id="announce" class="sr" role="status"></p>
+    <!-- Anonymous visit counts. What the app adds to them is in src/track.ts. -->
+    <script data-goatcounter="https://meet-in-the-middle.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@
 import { CITY, FRIEND_COLORS, MAX_FRIENDS, MIN_FRIENDS } from '../config.ts';
 import { GeocodeError, inSearchArea, searchPlaces, type Place } from '../geo/geocode.ts';
 import { MODES, type Mode, type PlaceFilter } from '../scoring.ts';
+import { count } from '../track.ts';
 import { announce } from './announce.ts';
 import { filterSeg, modeSeg } from './seg.ts';
 import { Sheet } from './sheet.ts';
@@ -317,6 +318,7 @@ export class Panel {
       } catch (err) {
         results.hidden = true;
         const msg = err instanceof GeocodeError ? err.message : 'Search failed.';
+        count('error/address-search', 'Address search failed');
         f.error = msg;
         this.patchRow(row, f);
         f.error = undefined;
@@ -327,6 +329,7 @@ export class Panel {
       }
       if (places.length === 0) {
         results.hidden = true;
+        count('error/address-not-found', 'Address not found');
         return say('No match in Ahmedabad. Try an area or landmark, or drop a pin.', true);
       }
       results.replaceChildren(...places.map((p) => {

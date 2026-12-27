@@ -72,6 +72,22 @@ npm run bake-city    # → public/data/ahmedabad.bin
 
 The city box, road classes, speeds and limits are all in `src/config.ts`.
 
+### What gets counted
+Visits are counted anonymously by [GoatCounter](https://www.goatcounter.com), with no cookies. `src/track.ts` adds these events:
+
+| Event | Counted when |
+|---|---|
+| `new-person` | A browser opens the app for the first time |
+| `found` | A group of their own gets a meeting point. Demos, opened links, refreshes and replays don't count |
+| `demo` | The demo is played to its result |
+| `share`, `open-in-maps` | A result is sent, or opened in Google Maps (not for the demo) |
+| `place/<kind>/<name>` | That place was suggested, with `found` |
+| `error/<what>` | A search failed, or something unexpected broke |
+
+Names, homes, searched addresses and links are never sent. Ad blockers stop some counts, so read them as a minimum.
+Running locally counts nothing. To leave out your own visits, open the live site once with `#toggle-goatcounter` at the end
+of its address, in each browser you use (doing it again turns counting back on).
+
 ### Limits & failure handling
 - 2–5 friends, all within 25 km of each other (`MAX_SPAN_KM`); the app tells you when you exceed it.
 - A home more than 600 m from a drivable road is rejected with a message on that friend's row.
