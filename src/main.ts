@@ -539,12 +539,16 @@ function applyChoice(refresh = true): void {
 function showCard(): void {
   if (!run) return;
   const r = run;
+  const best = r.ranked[0];
   const alts = r.ranked.filter((i) => i !== r.chosen).slice(0, ALTERNATIVES).map((i) => ({ index: i, venue: r.res.venues[i] }));
   card.show({
     venue: r.res.venues[r.chosen], friends: r.people, mode, alts,
     filter: r.filter,
     isEmpty: (f) => !hasKind(r, f),
-    note: r.gone ? `${r.gone} is no longer on our list, so here’s the best place now.`
+    // Someone tapped another place, or a link was sent for one.
+    pick: r.chosen === best ? null : { index: best, name: r.res.venues[best].name },
+    note: r.chosen !== best ? null // it speaks for the best place
+      : r.gone ? `${r.gone} is no longer on our list, so here’s the best place now.`
       : r.filter === filter ? null
       : `No ${FILTERS[filter].plural} on our list near this group, so here’s the best place of any kind.`,
   });

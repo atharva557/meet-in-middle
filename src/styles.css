@@ -211,6 +211,12 @@ a { color: inherit; text-underline-offset: 3px; }
 .r-summary { margin-top: 5px; font-size: 16px; text-wrap: balance; }
 .r-summary span { white-space: nowrap; }
 .r-summary .on { font-weight: 700; }
+/* The way back to the app's own answer, while another place is on the card. */
+.to-pick { position: relative; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; height: 36px; margin: 9px auto 0; padding: var(--drop) 9px 0 14px; border-radius: 12px; background: var(--wash); font-size: 16px; white-space: nowrap; transition: background-color .15s; }
+.to-pick:active { background: var(--wash-press); }
+.to-pick b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.to-pick .icon { width: 16px; height: 16px; margin-top: calc(var(--drop) * -1); }
+.to-pick::before { content: ''; position: absolute; inset: -4px 0; } /* a full-size touch target */
 .result-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding-top: 14px; }
 .result-actions .soft { height: 56px; padding-inline: 18px; border-radius: 16px; }
 .more { margin: 4px 0 0; }
@@ -305,7 +311,7 @@ body.over-place #map canvas { cursor: pointer; }
 /* ---------- Hover, only where there is a pointer that can (on touch it would stick after a tap) ---------- */
 @media (hover: hover) and (pointer: fine) {
   .primary:not(:disabled):hover { background: #2a2766; }
-  .soft:hover { background: var(--wash-press); }
+  .soft:hover, .to-pick:hover { background: var(--wash-press); }
   .quiet:not(:disabled):hover, .locate:hover, .results button:hover, .alts button:hover, .name:hover, .round:hover { background: var(--wash); }
   .icon-btn:hover { background: var(--wash); color: var(--ink); }
   .friend-search .icon-btn:not([aria-pressed=true]):hover { background: var(--wash-press); }

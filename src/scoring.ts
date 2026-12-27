@@ -56,7 +56,7 @@ const PICK_HEAD_START = 180;
  * Primary key per mode, with a sensible secondary key to break ties:
  *   max   → longest trip, then total
  *   total → total, then longest trip
- *   gap   → (max − min), then longest trip
+ *   gap   → minutes apart, then longest trip
  * The primary key is compared in whole minutes, as displayed: a place must not win by a few
  * invisible seconds while costing the group twenty more minutes of driving.
  */
@@ -73,7 +73,7 @@ export function rankVenues(
     const s = stats[i], wait = pick ? 0 : PICK_HEAD_START;
     return mode === 'max' ? [wholeMin(s.max + wait), s.total]
       : mode === 'total' ? [wholeMin(s.total + wait), s.max]
-      : [wholeMin(s.gap + wait), s.max];
+      : [minApart(s) + wait / 60, s.max];
   });
   return pool.sort((a, b) => key[a][0] - key[b][0] || key[a][1] - key[b][1]);
 }
@@ -93,4 +93,6 @@ export function distinctSpots(venues: { node: number }[], ranked: number[], limi
 
 /** Minutes as shown to people. */
 export const wholeMin = (secs: number) => Math.max(1, Math.round(secs / 60));
+/** The gap between the longest and shortest trip as shown: two that both read "18 min" are 0 apart. */
+export const minApart = (s: Stats) => wholeMin(s.max) - wholeMin(s.min);
 export const fmtMin = (secs: number) => `${wholeMin(secs)} min`;

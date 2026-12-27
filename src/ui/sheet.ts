@@ -26,7 +26,9 @@ export class Sheet {
     };
     this.listen();
     // Content that grows or shrinks must not shove the visible part around.
-    new ResizeObserver(() => { if (!this.dragging) this.settle(false); }).observe(el);
+    // Its parts count too: at its tallest, one can grow at another's cost with no change overall.
+    const resized = new ResizeObserver(() => { if (!this.dragging) this.settle(false); });
+    for (const part of [el, ...el.children]) resized.observe(part);
     this.settle(false);
   }
 

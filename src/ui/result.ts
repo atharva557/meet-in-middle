@@ -1,7 +1,7 @@
 // Result card: winning venue, everyone's drive, fairness toggle, alternatives, share.
 import { CITY } from '../config.ts';
 import type { VenueResult } from '../worker/protocol.ts';
-import { MODES, statsOf, wholeMin, type Mode, type PlaceFilter, type Stats } from '../scoring.ts';
+import { MODES, minApart, statsOf, wholeMin, type Mode, type PlaceFilter, type Stats } from '../scoring.ts';
 import { filterSeg, modeSeg } from './seg.ts';
 import { Sheet } from './sheet.ts';
 import { TripChart } from './tripChart.ts';
@@ -15,6 +15,8 @@ export interface ResultView {
   isEmpty(filter: PlaceFilter): boolean;
   /** Shown when the kind they asked for had to be widened. */
   note: string | null;
+  /** The app's own answer, while another place is on the card. */
+  pick: { index: number; name: string } | null;
   alts: { index: number; venue: VenueResult }[];
 }
 
@@ -26,14 +28,11 @@ export interface ResultHooks {
 }
 
 const KIND_LABEL = { cafe: 'Café', restaurant: 'Restaurant', food: 'Quick bites', mall: 'Mall' } as const;
-/**
- * The number each mode ranks by, so alternatives are compared on the same terms as the winner.
- * In minutes as shown: two drives that both read "18 min" are 0 min apart.
- */
+/** The number each mode ranks by, so alternatives are compared on the same terms as the winner. */
 const METRIC: Record<Mode, { label: string; min(s: Stats): number }> = {
   max: { label: 'longest', min: (s) => wholeMin(s.max) },
   total: { label: 'total', min: (s) => wholeMin(s.total) },
-  gap: { label: 'apart', min: (s) => wholeMin(s.max) - wholeMin(s.min) },
+  gap: { label: 'apart', min: minApart },
 };
 /** "Café in Maninagar", "Mall on Drive-In Road": the area tells apart chains with several branches. */
 function describe(v: VenueResult): string {
@@ -86,6 +85,13 @@ export class ResultCard {
     this.kinds.set(v.filter, v.isEmpty);
     $('r-note').hidden = !v.note;
     $('r-note').textContent = v.note ?? '';
+    const pick = $<HTMLButtonElement>('r-pick');
+    pick.hidden = !v.pick;
+    if (v.pick) {
+      const { index, name } = v.pick;
+      pick.querySelector('b')!.textContent = name;
+      pick.onclick = () => { this.hooks.onAlt(index); this.focusHeading(); }; // this button is gone by then
+    }
     this.modes.set(v.mode);
     $('r-mode-blurb').textContent = MODES[v.mode].blurb;
 
