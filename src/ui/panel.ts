@@ -233,12 +233,16 @@ export class Panel {
     const st = $<HTMLParagraphElement>('.friend-status', row);
     st.className = 'friend-status' + (f.error ? ' bad' : '');
     if (canGeolocate && this.friends[0] === f && !placed && !f.error && !picking && !locating) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'locate';
-      b.innerHTML = `${ICON_LOCATE}<span>Use my current location</span>`;
-      b.onclick = () => this.locate(f);
-      st.replaceChildren(b);
+      // Leaving the name box patches the row between a tap's press and release: a new button here
+      // would lose that tap, so keep the one that's there.
+      if (!st.querySelector('.locate')) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'locate';
+        b.innerHTML = `${ICON_LOCATE}<span>Use my current location</span>`;
+        b.onclick = () => this.locate(f);
+        st.replaceChildren(b);
+      }
     } else {
       st.textContent = f.error ?? '';
     }

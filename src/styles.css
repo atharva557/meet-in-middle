@@ -41,7 +41,8 @@ button:disabled { cursor: default; }
 a { color: inherit; text-underline-offset: 3px; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* One visible focus ring for keyboard users everywhere (mouse clicks don't trigger it). */
+/* One visible focus ring for keyboard users everywhere. Mouse clicks don't trigger it, except in
+   text boxes, where browsers always show it: those have a quieter ring of their own. */
 :focus-visible { outline: 3px solid #4b53d8; outline-offset: 2px; }
 .icon { width: 20px; height: 20px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .star { width: 1em; height: 1em; flex: none; fill: var(--star); }
@@ -101,6 +102,7 @@ a { color: inherit; text-underline-offset: 3px; }
 /* Reaches up over the map, for a full-size touch target. */
 .sheet-grip::before { content: ''; position: absolute; inset: -16px 0 0; }
 .sheet-grip:active::after { background: var(--ink-soft); }
+.sheet-grip:focus-visible { outline-offset: -5px; }
 /* Out of sight has to mean out of the tab order too: `visibility` does that, once the slide is over. */
 .sheet[data-at=collapsed] > :is(.panel-body, .panel-foot, .result-actions, .more, .result-body),
 .sheet[data-at=peek] > .result-body { visibility: hidden; transition: visibility 0s .42s; }
@@ -118,9 +120,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .friend-top { display: flex; align-items: center; }
 .friend .dot { margin: 0 2px 0 3px; }
 .who { flex: 1; min-width: 0; margin: 0 6px 0 8px; }
-/* Taller than its line, into the space around it, so it's easy to hit. */
-.name { display: block; width: 100%; height: 36px; margin: -5px 0; padding: var(--drop) 6px 0; border: 0; border-radius: 8px; background: none; font-size: 18px; font-weight: 700; text-overflow: ellipsis; transition: background-color .15s; }
-.name:focus { background: var(--wash); }
+/* Taller than its line, so it's easy to hit, but clear of the place underneath: the box shows while editing. */
+.name { display: block; width: calc(100% + 8px); height: 32px; margin: -5px -4px 0; padding: var(--drop) 10px 0; border: 0; border-radius: 8px; background: none; font-size: 18px; font-weight: 700; text-overflow: ellipsis; transition: background-color .15s; }
+.name:focus { background: var(--wash); outline: 2px solid var(--ink); outline-offset: -2px; }
 .where { padding: 0 6px; color: var(--ink-soft); font-size: 16px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Hollow until they're on the map. */
 .friend .dot { background: none; box-shadow: inset 0 0 0 3px var(--c); transition: box-shadow .25s var(--out); }
@@ -151,6 +153,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .friend-status.bad { color: var(--danger); }
 .locate { display: flex; align-items: center; gap: 9px; min-height: 40px; margin: -4px 0; padding: var(--drop) 12px 0; border-radius: 12px; font-weight: 600; }
 .locate:active { background: var(--wash); }
+.locate:focus-visible { outline-offset: -3px; }
 
 .row-actions { display: flex; justify-content: space-between; }
 .label { margin: 12px 0 7px; font-size: 17px; font-weight: 700; line-height: 1.2; }
