@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Converts raw Overpass JSON into a compact, renumbered road dataset.
 // Shared by the browser (live Overpass fallback) and scripts/bake-city.mjs.
 import {

@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 import { metersBetween, type Graph } from './graph.ts';
 
 /** Uniform grid over node coordinates for fast nearest-node snapping. */

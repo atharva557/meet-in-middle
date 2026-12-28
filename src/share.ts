@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Encodes friends + mode + kind of place + chosen place in the URL hash so a result can be
 // shared and replayed:
 //   #m=max&k=cafe&f=Asha@23.0225,72.5714&f=Ravi@23.0710,72.5180&p=Zen%20Cafe@23.0362,72.5494

@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Friend list editor: names, address search (Nominatim), pin-drop, add/remove.
 import { CITY, FRIEND_COLORS, MAX_FRIENDS, MIN_FRIENDS } from '../config.ts';
 import { GeocodeError, inSearchArea, searchPlaces, type Place } from '../geo/geocode.ts';

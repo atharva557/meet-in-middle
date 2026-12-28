@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Turns RoadData into a routable graph for one region:
 //   crop to a bbox → renumber nodes → directed CSR adjacency with travel-time weights,
 //   plus undirected "display segments" for the animation and a largest-SCC mask.

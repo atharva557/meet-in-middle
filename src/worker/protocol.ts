@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Messages exchanged between the main thread and the routing worker.
 import type { BBox } from '../config.ts';
 import type { Venue } from '../graph/osm.ts';

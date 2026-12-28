@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // The CARTO basemap, repainted as a hazy January sky over Ahmedabad: pale enough that
 // the waves can be laid on top like ink (see waveLayer.ts) and routes stay the boldest thing.
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';

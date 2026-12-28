@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Speaks short status updates to screen readers, for things sighted users can simply see change.
 
 const el = document.getElementById('announce') as HTMLElement;

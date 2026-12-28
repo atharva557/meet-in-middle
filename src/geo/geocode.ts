@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Nominatim geocoding, restricted to the city. Nominatim's usage policy allows
 // at most 1 request/second and forbids autocomplete, so we search on submit
 // only and serialize requests through a small throttle.

@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Sanity-checks the hand-edited list in src/data/places.ts, and that the generated
 // places-open.json came out whole. Runs before every build,
 // because the router silently skips a place it can't reach by road: without this, a

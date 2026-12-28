@@ -1,3 +1,4 @@
+/*! Meet in the Middle · © 2026 Atharva · https://github.com/atharva557/meet-in-middle */
 // Routing worker: loads roads, builds the graph, runs one Dijkstra per friend,
 // and scores-ready venue travel times. Keeps the UI thread free for the map.
 import {

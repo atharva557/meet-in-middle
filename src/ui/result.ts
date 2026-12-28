@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Result card: winning venue, everyone's drive, fairness toggle, alternatives, share.
 import { CITY } from '../config.ts';
 import type { VenueResult } from '../worker/protocol.ts';

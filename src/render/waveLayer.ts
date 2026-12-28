@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // MapLibre custom WebGL layer that draws the Dijkstra waves and the final routes.
 //
 // Every road segment is an instanced quad carrying, per friend, the arrival time

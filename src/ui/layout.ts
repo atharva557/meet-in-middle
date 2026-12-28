@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // The two breakpoints that change the layout, not just its size. Mirrored in styles.css.
 
 export const isDesktop = () => window.matchMedia('(min-width: 900px)').matches;

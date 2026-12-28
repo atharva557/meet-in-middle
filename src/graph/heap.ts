@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 /**
  * Binary min-heap of (key, value) pairs stored in parallel typed arrays.
  * No decrease-key: Dijkstra pushes duplicates and skips stale entries on pop

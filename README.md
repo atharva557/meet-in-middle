@@ -94,4 +94,11 @@ of its address, in each browser you use (doing it again turns counting back on).
 - Address not found, Nominatim rate limit, and Overpass timeout / 429 (tries 3 mirrors) all surface a message, with a Retry where useful.
 - Travel times are free-flow estimates, not live traffic.
 
-Data © OpenStreetMap contributors (ODbL). Basemap © CARTO.
+### Copyright
+© 2026 [Atharva](https://github.com/atharva557). All rights reserved. The code is public to read, not to reuse: please ask first.
+
+That covers the code only. The data keeps its own licences:
+
+- Roads (`public/data/ahmedabad.bin`) and the hand-picked places (`src/data/places.ts`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
+- Generated places (`src/data/places-open.json`): Overture Maps Foundation, [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/).
+- Basemap © CARTO. Libraries and fonts keep the licences they came with.

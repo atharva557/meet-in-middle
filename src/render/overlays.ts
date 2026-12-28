@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Everything drawn on the map besides the wave layer: friend pins, candidate
 // venues (which light up once every wave has reached them), winner pulse.
 import maplibregl, {

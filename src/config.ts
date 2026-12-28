@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // App-wide constants. Imported by both the browser app and the Node build scripts,
 // so keep this file free of DOM / Vite-only APIs.
 

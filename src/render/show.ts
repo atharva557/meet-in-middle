@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // The animation timeline: a simulation clock (seconds of driving) for the waves,
 // then a finale (dim → winner → routes → result card), driven by requestAnimationFrame.
 

@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Anonymous counts, kept by GoatCounter (its script tag is in index.html): how many people come,
 // whether they get an answer, and what breaks.
 //

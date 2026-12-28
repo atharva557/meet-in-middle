@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Converts data/raw/<city>.json (from fetch-city) into public/data/<city>.bin,
 // the compact road graph the app loads at runtime. Roads only: the places to meet
 // are hand-picked in src/data/places.ts.

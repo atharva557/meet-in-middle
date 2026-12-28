@@ -2,6 +2,8 @@
   "name": "meet-in-the-middle",
   "private": true,
   "version": "0.1.0",
+  "author": "Atharva (https://github.com/atharva557)",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "vite",

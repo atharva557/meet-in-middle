@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Adds the generated list (places-open.json, from scripts/fetch-places.py) to the hand-picked one.
 import { metersBetween } from '../graph/graph.ts';
 import type { Venue, VenueKind } from '../graph/osm.ts';

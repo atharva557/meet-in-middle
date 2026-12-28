@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Downloads the raw OSM road network for the configured city
 // from Overpass, as a grid of small tiles (big single queries time out on busy
 // public servers). Each tile is cached on disk, so re-running resumes.

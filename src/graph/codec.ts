@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Compact binary format for a pre-baked RoadData, so the app can load a whole city
 // in one static request instead of hitting Overpass.
 //

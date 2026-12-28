@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // A bottom sheet you can drag, for phones. It rests at one of a few stops ("collapsed",
 // "peek", "full"), follows the finger in between, and a flick carries it to the next one.
 // Beside the map (see layout.ts) styles.css ignores all of this and shows a plain card.

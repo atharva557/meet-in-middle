@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // Fairness scoring. Pure functions over the per-venue travel-time matrix, so
 // switching modes is instant: no graph search is re-run.
 

@@ -1,3 +1,4 @@
+// Places picked by Atharva · https://github.com/atharva557/meet-in-middle
 // Our own picks (★ in the app). They get a head start over the ~1,100 places in
 // places-open.json, which a script refreshes (`npm run fetch-places`). Every entry here should be somewhere a group
 // of friends would actually sit down together. No takeaway counters, shops, hostel

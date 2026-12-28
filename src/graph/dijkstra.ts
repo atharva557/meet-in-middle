@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 import { MinHeap } from './heap.ts';
 import type { Graph } from './graph.ts';
 

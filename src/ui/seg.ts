@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // A one-of-many choice. The buttons stay put and a thumb slides to the chosen one, so
 // it's clear what changed. Works like native radio buttons: one tab stop, arrow keys move.
 import { FILTERS, FILTER_ORDER, MODES, MODE_ORDER, type Mode, type PlaceFilter } from '../scoring.ts';

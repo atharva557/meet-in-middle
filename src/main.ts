@@ -1,3 +1,4 @@
+/*! Meet in the Middle · © 2026 Atharva · https://github.com/atharva557/meet-in-middle */
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@fontsource-variable/anek-gujarati/wdth.css';
 import './styles.css';

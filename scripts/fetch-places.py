@@ -1,3 +1,4 @@
+# © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 """Builds src/data/places-open.json: the many cafes and restaurants we don't list by hand.
 
     npm run fetch-places            (needs Python with `pip install pyarrow`; takes about a minute)

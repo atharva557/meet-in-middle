@@ -1,3 +1,4 @@
+// © 2026 Atharva · https://github.com/atharva557/meet-in-middle
 // The result at a glance: everyone's dot, joined to the meeting place, as high as their drive
 // is long. Level dots mean a fair spot. Each one opens that friend's route.
 import { fmtMin, wholeMin } from '../scoring.ts';
