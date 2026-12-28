@@ -73,7 +73,8 @@ export class ResultCard {
     $('r-summary').innerHTML = [
       part('max', `Longest drive ${METRIC.max.min(s)} min,`),
       part('gap', `${METRIC.gap.min(s)} min apart,`),
-      part('total', `${METRIC.total.min(s)} min in total`),
+      part('total', `${METRIC.total.min(s)} min in total.`),
+      '<span>Without traffic.</span>',
     ].join(' ');
 
     // Everything the chart measures has to be on screen first.
