@@ -1,7 +1,8 @@
 // © 2026 Atharva · https://github.com/atharva557/meet-in-middle
-// Friend list editor: names, address search (Nominatim), pin-drop, add/remove.
+// Friend list editor: names, address search, pin-drop, add/remove.
 import { CITY, FRIEND_COLORS, MAX_FRIENDS, MIN_FRIENDS } from '../config.ts';
-import { GeocodeError, inSearchArea, searchPlaces, type Place } from '../geo/geocode.ts';
+import { GeocodeError, inSearchArea, type Place } from '../geo/geocode.ts';
+import { findPlaces } from '../geo/search.ts';
 import { MODES, type Mode, type PlaceFilter } from '../scoring.ts';
 import { count } from '../track.ts';
 import { announce } from './announce.ts';
@@ -319,7 +320,7 @@ export class Panel {
       announce('Searching…');
       let places: Place[];
       try {
-        places = await searchPlaces(query);
+        places = await findPlaces(query);
       } catch (err) {
         results.hidden = true;
         const msg = err instanceof GeocodeError ? err.message : 'Search failed.';
